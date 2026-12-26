@@ -16,8 +16,72 @@ env:
   JAVA_VERSION: "17"
 
 jobs:
+  # Independent suites on separate machines, so one run reports every failure.
+  checks:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Analyze & core tests
+            suite: core
+          - name: Flow tests
+            suite: flows
+          - name: Layout tests
+            suite: layout
+          - name: Screen pictures
+            suite: screens
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare Flutter project
+        uses: ./.github/actions/prepare
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+
+      - name: Static analysis
+        if: matrix.suite == 'core'
+        run: flutter analyze --no-fatal-infos
+
+      # Every test file that has no suite of its own, so a new file is never skipped.
+      - name: Core tests
+        if: matrix.suite == 'core' && !cancelled()
+        timeout-minutes: 6
+        run: |
+          find test -name '*_test.dart' ! -name app_flows_test.dart ! -name layout_test.dart -print0 \
+            | xargs -0 flutter test -r expanded --timeout 60s
+
+      - name: Flow tests
+        if: matrix.suite == 'flows'
+        timeout-minutes: 6
+        run: flutter test test/app_flows_test.dart -r expanded --timeout 60s
+
+      - name: Layout tests
+        if: matrix.suite == 'layout'
+        timeout-minutes: 8
+        run: flutter test test/layout_test.dart -r expanded --timeout 60s
+
+      - name: Render screens for review
+        if: matrix.suite == 'screens'
+        timeout-minutes: 6
+        run: flutter test test_screenshots --update-goldens -r expanded --timeout 120s
+
+      - name: Upload rendered screens
+        if: matrix.suite == 'screens' && !cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-b${{ github.run_number }}
+          path: test_screenshots/out
+          retention-days: 14
+          if-no-files-found: warn
+
+  # Runs beside the checks, so an APK can exist even when they fail: look at both.
   build-debug-apk:
-    name: Analyze, Test & Build Debug APK (arm64-v8a)
+    name: Kotlin tests & debug APK (arm64-v8a)
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -32,19 +96,18 @@ jobs:
           java-version: ${{ env.JAVA_VERSION }}
           cache: gradle
 
-      - name: Set up Flutter ${{ env.FLUTTER_VERSION }}
-        uses: subosito/flutter-action@v2
+      # setup-java caches downloads; this keeps compiled output from the latest build.
+      - name: Restore Gradle build cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: gradle-build-
+
+      - name: Prepare Flutter project
+        uses: ./.github/actions/prepare
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
-          cache-key: "flutter-:os:-:channel:-:version:-:arch:-:hash:"
-
-      - name: Check Flutter & Android toolchain
-        run: |
-          flutter --version
-          dart --version
-          java -version
 
       - name: Bootstrap Gradle wrapper (keeps binary JAR out of Git)
         run: |
@@ -57,36 +120,6 @@ jobs:
             chmod +x android/gradlew
             rm -rf /tmp/flutter_tpl
           fi
-
-      - name: Install pub dependencies
-        run: flutter pub get
-
-      - name: Generate Pigeon platform bindings
-        run: |
-          dart run pigeon --input pigeons/device_diagnostics_api.dart
-          dart run pigeon --input pigeons/system_api.dart
-
-      - name: Run build_runner (Drift & Freezed)
-        run: dart run build_runner build --delete-conflicting-outputs
-
-      - name: Static analysis
-        run: flutter analyze --no-fatal-infos
-
-      - name: Unit & widget tests
-        run: flutter test -r expanded --timeout 60s
-
-      - name: Render screens for review
-        id: screens
-        continue-on-error: true
-        run: flutter test test_screenshots --update-goldens -r expanded --timeout 120s
-
-      - name: Upload rendered screens
-        if: steps.screens.outcome == 'success'
-        uses: actions/upload-artifact@v4
-        with:
-          name: screens-b${{ github.run_number }}
-          path: test_screenshots/out
-          retention-days: 14
 
       - name: Kotlin unit tests
         working-directory: android
@@ -113,6 +146,12 @@ jobs:
           mv "$APK_SRC" "$APK_DST"
           echo "apk_path=${APK_DST}" >> "$GITHUB_OUTPUT"
           ls -lh "$APK_DST"
+
+      - name: Save Gradle build cache
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Inspect ELF 16 KB page-size alignment
         if: always() && steps.build_apk.outputs.apk_path != ''
@@ -149,7 +188,7 @@ jobs:
         run: |
           {
             echo "### Personal Media Hub — Debug CI Summary"
-            echo "- **Status:** \`${{ job.status }}\`"
+            echo "- **Status (this job only):** \`${{ job.status }}\`"
             echo "- **Version:** \`${{ steps.build_apk.outputs.app_version }} (${{ steps.build_apk.outputs.build_number }})\`"
             echo "- **Commit:** \`${{ github.sha }}\`"
             echo "- **Target:** Android \`arm64-v8a\` debug APK (no emulator used)"

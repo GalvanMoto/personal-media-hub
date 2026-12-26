@@ -222,7 +222,7 @@ class PermissionsController extends AsyncNotifier<List<PermissionEntryDto>> {
   @override
   Future<List<PermissionEntryDto>> build() async {
     final platform = ref.watch(systemPlatformServiceProvider);
-    _sub?.cancel();
+    unawaited(_sub?.cancel() ?? Future<void>.value());
     _sub = platform.permissionEvents.listen((_) {
       unawaited(refresh());
     });

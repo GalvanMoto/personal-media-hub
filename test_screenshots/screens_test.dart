@@ -69,7 +69,7 @@ void main() {
     artwork = Directory.systemTemp.createTempSync('artwork');
   });
   setUp(() => db = memoryDatabase());
-  tearDown(() => db.close());
+  tearDown(() => closeDatabase(db));
   tearDownAll(() => artwork.deleteSync(recursive: true));
 
   // The accent this phone's wallpaper gives.

@@ -13,7 +13,7 @@ void main() {
   late AppDatabase db;
 
   setUp(() => db = memoryDatabase());
-  tearDown(() => db.close());
+  tearDown(() => closeDatabase(db));
 
   const sizes = {
     'small phone': Size(360, 640),

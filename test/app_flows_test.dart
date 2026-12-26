@@ -9,8 +9,10 @@ import 'support/test_app.dart';
 void main() {
   late AppDatabase db;
 
+  // A tap that lands on nothing fails there, not at some later expectation.
+  setUpAll(() => WidgetController.hitTestWarningShouldBeFatal = true);
   setUp(() => db = memoryDatabase());
-  tearDown(() => db.close());
+  tearDown(() => closeDatabase(db));
 
   Future<TestPlatform> startWithLibrary(WidgetTester tester, {TestPlatform? platform}) async {
     await db.mediaLibraryDao.upsertMediaBatch(sampleLibrary());
@@ -108,6 +110,8 @@ void main() {
     expect(find.text('Added 2 songs to Drive'), findsOneWidget);
     expect(find.text('2 selected'), findsNothing);
 
+    await tester.ensureVisible(find.text('Playlists'));
+    await tester.pumpAndSettle();
     await tap(tester, find.text('Playlists'));
     expect(find.text('2 songs'), findsOneWidget);
     await tap(tester, find.text('Drive'));
@@ -164,6 +168,8 @@ void main() {
     expect(find.byTooltip('Remove from favorites'), findsOneWidget);
     await back(tester);
     expect(find.text('2 of 40'), findsNothing);
+    await tester.ensureVisible(find.text('Favorites'));
+    await tester.pumpAndSettle();
     await tap(tester, find.text('Favorites'));
     expect(find.bySemanticsLabel('IMG_2001.jpg'), findsWidgets);
   });

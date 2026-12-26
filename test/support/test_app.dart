@@ -294,6 +294,11 @@ AppDatabase memoryDatabase() => AppDatabase(
       DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true),
     );
 
+/// Closes a test's database. A failed test leaves its page open, still listening, and
+/// closing would then wait forever; the memory database can simply be dropped.
+Future<void> closeDatabase(AppDatabase db) =>
+    db.close().timeout(const Duration(seconds: 5), onTimeout: () {});
+
 /// A small library with awkward cases: long names, missing tags, several folders.
 List<Map<String, Object?>> sampleLibrary() {
   final now = DateTime.now();

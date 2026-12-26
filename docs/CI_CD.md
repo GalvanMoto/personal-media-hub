@@ -10,15 +10,11 @@
 - **Triggers:** `push` (`main`, `develop`), `pull_request` (`main`, `develop`), manual `workflow_dispatch`.
 - **Toolchain:** Temurin Java 17 (Gradle cache enabled) + Flutter `3.50.4` (`stable`, cached via `subosito/flutter-action@v2`).
 - **Gradle Wrapper Strategy:** Binary `gradle-wrapper.jar` is gitignored; CI bootstraps `gradlew` + `gradle/wrapper/*` from the exact pinned Flutter SDK template before building.
-- **Pipeline Steps:**
-  1. `flutter pub get`
-  2. `dart run pigeon --input pigeons/device_diagnostics_api.dart`
-  3. `dart run build_runner build --delete-conflicting-outputs`
-  4. `flutter analyze --fatal-infos`
-  5. `flutter test`
-  6. `flutter build apk --debug --target-platform android-arm64 --build-name=<pubspec> --build-number=<run_number>`
-  7. **ELF 16 KB page-size alignment inspection** logged to GitHub Step Summary
-  8. Artifact upload: `personal-media-hub-debug-arm64-b<run_number>` (14-day retention)
+- **Parallel jobs**, all starting with [`.github/actions/prepare`](../.github/actions/prepare/action.yml) (Flutter, packages, generated code):
+  - **Checks, one machine per suite:** analysis and core tests, flow tests, layout tests, and pictures of the main screens uploaded as `screens-b<run_number>`.
+  - **Kotlin tests & debug APK:** Kotlin unit tests, `arm64-v8a` debug APK, ELF 16 KB alignment check, artifact `personal-media-hub-debug-arm64-b<run_number>` (14-day retention).
+- **An APK can exist when the checks failed.** Install one only after every job is green.
+- **Reused between runs:** Gradle downloads and compiled output (`org.gradle.caching`), and generated Pigeon/Drift/Freezed code while the files it is made from and the package versions are unchanged.
 
 ### 2. Release Preparation — [`.github/workflows/android-release-prep.yml`](../.github/workflows/android-release-prep.yml)
 - **Trigger:** Manual `workflow_dispatch` only.

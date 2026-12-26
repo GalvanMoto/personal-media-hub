@@ -1,0 +1,69 @@
+name: Prepare Flutter project
+description: Installs Flutter and packages, then generates code or reuses it when its sources are unchanged.
+
+inputs:
+  flutter-version:
+    description: Exact Flutter version
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Flutter
+      uses: subosito/flutter-action@v2
+      with:
+        flutter-version: ${{ inputs.flutter-version }}
+        channel: stable
+        cache: true
+        cache-key: "flutter-:os:-:channel:-:version:-:arch:-:hash:"
+
+    - name: Install pub dependencies
+      shell: bash
+      run: flutter pub get
+
+    # Everything the generators read: files that declare a generated part, the whole
+    # database folder, the Pigeon contracts, and the exact package versions in use.
+    - name: Fingerprint generator inputs
+      id: inputs
+      shell: bash
+      run: |
+        set -euo pipefail
+        hash=$(
+          {
+            git ls-files lib/core/database pigeons
+            git grep -lE "^part '.*\.(g|freezed)\.dart'" -- 'lib/*.dart'
+            echo pubspec.yaml
+            echo pubspec.lock
+            if [ -f build.yaml ]; then echo build.yaml; fi
+          } | sort -u | tr '\n' '\0' | xargs -0 sha256sum | sha256sum | cut -d' ' -f1
+        )
+        echo "hash=$hash" >> "$GITHUB_OUTPUT"
+
+    - name: Restore generated code
+      id: generated
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          lib/**/*.g.dart
+          lib/**/*.freezed.dart
+          android/app/src/main/kotlin/dev/personal/mediahub/platform/*.g.kt
+        key: generated-${{ inputs.flutter-version }}-${{ steps.inputs.outputs.hash }}
+
+    - name: Generate Pigeon bindings, Drift and Freezed code
+      if: steps.generated.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        dart run pigeon --input pigeons/device_diagnostics_api.dart
+        dart run pigeon --input pigeons/system_api.dart
+        dart run build_runner build --delete-conflicting-outputs
+
+    # Saved straight away, so a later test failure does not throw it away.
+    - name: Save generated code
+      if: steps.generated.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          lib/**/*.g.dart
+          lib/**/*.freezed.dart
+          android/app/src/main/kotlin/dev/personal/mediahub/platform/*.g.kt
+        key: generated-${{ inputs.flutter-version }}-${{ steps.inputs.outputs.hash }}
