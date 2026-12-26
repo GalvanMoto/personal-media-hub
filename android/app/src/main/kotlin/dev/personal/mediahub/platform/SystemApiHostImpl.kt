@@ -360,7 +360,7 @@ class ConnectivityEventHandler(context: Context) : EventChannel.StreamHandler {
         pushState()
         if (!registered && cm != null) {
             runCatching {
-                cm.registerDefaultNetworkCallback(callback)
+                cm?.registerDefaultNetworkCallback(callback)
                 registered = true
             }
         }
@@ -369,7 +369,7 @@ class ConnectivityEventHandler(context: Context) : EventChannel.StreamHandler {
     override fun onCancel(arguments: Any?) {
         sink = null
         if (registered && cm != null) {
-            runCatching { cm.unregisterNetworkCallback(callback) }
+            runCatching { cm?.unregisterNetworkCallback(callback) }
             registered = false
         }
     }

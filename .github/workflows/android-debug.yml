@@ -75,6 +75,12 @@ jobs:
       - name: Unit & widget tests
         run: flutter test -r expanded --timeout 30s
 
+      - name: Kotlin unit tests
+        working-directory: android
+        run: |
+          echo "flutter.sdk=$FLUTTER_ROOT" > local.properties
+          ./gradlew :native:storage:testDebugUnitTest
+
       - name: Resolve version & build arm64-v8a debug APK
         id: build_apk
         run: |

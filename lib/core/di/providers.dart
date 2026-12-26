@@ -295,6 +295,13 @@ class MediaSyncController extends Notifier<MediaSyncState> {
   StreamSubscription<Map<Object?, Object?>>? _scanSub;
   StreamSubscription<Map<Object?, Object?>>? _changeSub;
 
+  /// Handles scan events strictly one at a time, in the order Android sent them.
+  Future<void> _eventQueue = Future<void>.value();
+  bool _cancelRequested = false;
+  bool _batchFailed = false;
+  Map<MediaType, int?> _requestedGens = const <MediaType, int?>{};
+  Map<String, int>? _mediaAccess;
+
   @override
   MediaSyncState build() {
     final platform = ref.watch(systemPlatformServiceProvider);
@@ -303,12 +310,13 @@ class MediaSyncController extends Notifier<MediaSyncState> {
     _changeSub?.cancel();
 
     _scanSub = platform.scanEvents.listen((event) {
-      unawaited(_handleScanEvent(event));
+      _eventQueue = _eventQueue.then((_) => _handleScanEvent(event));
     });
     _changeSub = platform.mediaChangeEvents.listen((_) {
       // Real ContentObserver triggered — perform incremental MediaStore reconcile.
       unawaited(startIncrementalScan());
     });
+    ref.listen(permissionsProvider, (_, next) => _onPermissionsChanged(next.asData?.value));
 
     ref.onDispose(() {
       unawaited(_scanSub?.cancel() ?? Future<void>.value());
@@ -328,6 +336,27 @@ class MediaSyncController extends Notifier<MediaSyncState> {
     }
   }
 
+  /// Scans when media access was widened, including from Android system settings.
+  void _onPermissionsChanged(List<PermissionEntryDto>? permissions) {
+    if (permissions == null) return;
+    final access = <String, int>{
+      for (final p in permissions)
+        if (p.category == 'Media' && p.key != 'media_location')
+          p.key: switch (p.status) {
+            PermissionStatusDto.granted => 2,
+            PermissionStatusDto.limitedAccess => 1,
+            _ => 0,
+          },
+    };
+    final previous = _mediaAccess;
+    _mediaAccess = access;
+    if (previous == null) return; // First snapshot: the launch auto-scan covers it.
+
+    final widened = access.entries.any((e) => e.value > (previous[e.key] ?? 0));
+    final autoScan = ref.read(appPreferencesProvider).asData?.value.autoScanEnabled ?? true;
+    if (widened && autoScan) unawaited(startIncrementalScan());
+  }
+
   Future<void> startFullScan() => _triggerScan(incremental: false);
   Future<void> startIncrementalScan() => _triggerScan(incremental: true);
 
@@ -335,6 +364,13 @@ class MediaSyncController extends Notifier<MediaSyncState> {
     if (state.isScanning) return;
     final prefs = ref.read(appPreferencesProvider).asData?.value ?? const AppPreferences();
     final platform = ref.read(systemPlatformServiceProvider);
+    _cancelRequested = false;
+    _batchFailed = false;
+    _requestedGens = <MediaType, int?>{
+      MediaType.video: incremental ? prefs.lastVideoGen : null,
+      MediaType.audio: incremental ? prefs.lastAudioGen : null,
+      MediaType.image: incremental ? prefs.lastImageGen : null,
+    };
     state = state.copyWith(
       isScanning: true,
       scannedCount: 0,
@@ -346,9 +382,9 @@ class MediaSyncController extends Notifier<MediaSyncState> {
     try {
       await platform.startScan(
         notifyProgress: prefs.scanNotificationsEnabled,
-        lastVideoGen: incremental ? prefs.lastVideoGen : null,
-        lastAudioGen: incremental ? prefs.lastAudioGen : null,
-        lastImageGen: incremental ? prefs.lastImageGen : null,
+        lastVideoGen: _requestedGens[MediaType.video],
+        lastAudioGen: _requestedGens[MediaType.audio],
+        lastImageGen: _requestedGens[MediaType.image],
       );
     } catch (e) {
       state = state.copyWith(
@@ -359,19 +395,22 @@ class MediaSyncController extends Notifier<MediaSyncState> {
     }
   }
 
+  /// Asks Android to stop. The scan only counts as finished once Android confirms,
+  /// so batches still in flight cannot switch the scanning state back on.
   Future<void> cancelScan() async {
+    if (!state.isScanning) return;
+    _cancelRequested = true;
     await ref.read(systemPlatformServiceProvider).cancelScan();
-    state = state.copyWith(isScanning: false, phaseLabel: 'Cancelled');
   }
 
   Future<void> _handleScanEvent(Map<Object?, Object?> event) async {
-    final type = event['type'] as String?;
-    final dao = ref.read(mediaLibraryDaoProvider);
+    if (!ref.mounted) return;
     final logger = ref.read(appLoggerProvider);
 
     try {
-      switch (type) {
+      switch (event['type'] as String?) {
         case 'started':
+          if (_cancelRequested) return;
           state = state.copyWith(
             isScanning: true,
             totalCount: (event['total'] as num?)?.toInt() ?? 0,
@@ -380,46 +419,14 @@ class MediaSyncController extends Notifier<MediaSyncState> {
             clearError: true,
           );
         case 'batch':
-          final rawList = (event['items'] as List<Object?>?) ?? const <Object?>[];
-          final maps = rawList
-              .whereType<Map<Object?, Object?>>()
-              .map(
-                (m) => m.map((k, v) => MapEntry(k.toString(), v)),
-              )
-              .toList(growable: false);
-          await dao.upsertMediaBatch(maps);
-          state = state.copyWith(
-            isScanning: true,
-            scannedCount: (event['scanned'] as num?)?.toInt() ?? state.scannedCount,
-            totalCount: (event['total'] as num?)?.toInt() ?? state.totalCount,
-            phaseLabel: (event['phase'] as String?) ?? 'Indexing…',
-          );
+          if (_cancelRequested) return;
+          await _persistBatch(event);
         case 'completed':
-          final videoUris = ((event['presentVideoUris'] as List<Object?>?) ?? const <Object?>[])
-              .whereType<String>()
-              .toSet();
-          final audioUris = ((event['presentAudioUris'] as List<Object?>?) ?? const <Object?>[])
-              .whereType<String>()
-              .toSet();
-          final imageUris = ((event['presentImageUris'] as List<Object?>?) ?? const <Object?>[])
-              .whereType<String>()
-              .toSet();
-          await dao.reconcileAfterScan(
-            reconcileVideo: event['canReconcileVideo'] == true,
-            reconcileAudio: event['canReconcileAudio'] == true,
-            reconcileImages: event['canReconcileImages'] == true,
-            presentVideoUris: videoUris,
-            presentAudioUris: audioUris,
-            presentImageUris: imageUris,
-          );
-          await ref.read(appPreferencesProvider.notifier).saveSyncWatermarks(
-                completedAtMs:
-                    (event['completedAtMs'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch,
-                maxVideoGen: (event['maxVideoGen'] as num?)?.toInt() ?? 0,
-                maxAudioGen: (event['maxAudioGen'] as num?)?.toInt() ?? 0,
-                maxImageGen: (event['maxImageGen'] as num?)?.toInt() ?? 0,
-              );
-          state = state.copyWith(isScanning: false, phaseLabel: 'Up to date', clearError: true);
+          if (_cancelRequested) {
+            state = state.copyWith(isScanning: false, phaseLabel: 'Cancelled');
+            return;
+          }
+          await _completeScan(event);
         case 'cancelled':
           state = state.copyWith(isScanning: false, phaseLabel: 'Cancelled');
         case 'error':
@@ -428,9 +435,75 @@ class MediaSyncController extends Notifier<MediaSyncState> {
           state = state.copyWith(isScanning: false, phaseLabel: '', lastError: msg);
       }
     } catch (e, st) {
-      logger.error('Failed to persist scan batch', e, st);
-      state = state.copyWith(isScanning: false, lastError: e.toString());
+      logger.error('Failed to process scan event', e, st);
+      if (!ref.mounted) return;
+      state = state.copyWith(isScanning: false, phaseLabel: '', lastError: e.toString());
     }
+  }
+
+  Future<void> _persistBatch(Map<Object?, Object?> event) async {
+    final rawList = (event['items'] as List<Object?>?) ?? const <Object?>[];
+    final maps = rawList
+        .whereType<Map<Object?, Object?>>()
+        .map((m) => m.map((k, v) => MapEntry(k.toString(), v)))
+        .toList(growable: false);
+    try {
+      await ref.read(mediaLibraryDaoProvider).upsertMediaBatch(maps);
+    } catch (e, st) {
+      // Keep saving later batches, but remember that this scan is incomplete.
+      _batchFailed = true;
+      if (!ref.mounted) return;
+      ref.read(appLoggerProvider).error('Failed to persist scan batch', e, st);
+    }
+    if (!ref.mounted || _cancelRequested) return;
+    state = state.copyWith(
+      scannedCount: (event['scanned'] as num?)?.toInt() ?? state.scannedCount,
+      totalCount: (event['total'] as num?)?.toInt() ?? state.totalCount,
+      phaseLabel: (event['phase'] as String?) ?? 'Indexing…',
+    );
+  }
+
+  Future<void> _completeScan(Map<Object?, Object?> event) async {
+    Set<String> uris(String key) =>
+        ((event[key] as List<Object?>?) ?? const <Object?>[]).whereType<String>().toSet();
+
+    final unindexed = await ref.read(mediaLibraryDaoProvider).reconcileAfterScan(
+          reconcileVideo: event['canReconcileVideo'] == true,
+          reconcileAudio: event['canReconcileAudio'] == true,
+          reconcileImages: event['canReconcileImages'] == true,
+          presentVideoUris: uris('presentVideoUris'),
+          presentAudioUris: uris('presentAudioUris'),
+          presentImageUris: uris('presentImageUris'),
+        );
+    if (!ref.mounted) return;
+
+    if (_batchFailed) {
+      // Leave the watermarks alone so the next scan picks these files up again.
+      state = state.copyWith(
+        isScanning: false,
+        phaseLabel: '',
+        lastError: 'Some files could not be saved. Scan again to retry them.',
+      );
+      return;
+    }
+
+    // A zero watermark makes the next scan of that type a full one.
+    int watermark(MediaType type, String key) =>
+        unindexed.contains(type) ? 0 : (event[key] as num?)?.toInt() ?? 0;
+
+    await ref.read(appPreferencesProvider.notifier).saveSyncWatermarks(
+          completedAtMs:
+              (event['completedAtMs'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch,
+          maxVideoGen: watermark(MediaType.video, 'maxVideoGen'),
+          maxAudioGen: watermark(MediaType.audio, 'maxAudioGen'),
+          maxImageGen: watermark(MediaType.image, 'maxImageGen'),
+        );
+    if (!ref.mounted) return;
+    state = state.copyWith(isScanning: false, phaseLabel: 'Up to date', clearError: true);
+
+    // Only follow up on types that were scanned incrementally, so this cannot loop.
+    final skippedByWatermark = unindexed.any((t) => (_requestedGens[t] ?? 0) > 0);
+    if (skippedByWatermark && !_cancelRequested) await startIncrementalScan();
   }
 }
 

@@ -4,6 +4,14 @@ All notable changes are recorded here (Keep a Changelog format).
 
 ## [Unreleased]
 
+### Library scan fixes (2026-12-27)
+- A batch that fails to save no longer marks the scan as complete; the next scan retries those files.
+- Files hidden from incremental scans (e.g. after widening photo/video access) are detected and trigger one full rescan of that media type. Widening access in system settings now starts a scan on return when auto-scan is on.
+- Cancelling a scan no longer leaves the app stuck on "scanning".
+- Music scanning no longer requests folder columns that do not exist on Android 8–9.
+- Repaired the Android build for Pigeon 31 (`@asyncCallback`, one shared `FlutterError` class).
+- Added `test/media_sync_test.dart`, `AudioColumnsTest.kt`, and a CI step for Kotlin unit tests.
+
 ### Phase 2 — Production UI, Real Data & Android System Integration (2026-12-27)
 - **Removed all mock/preview/placeholder code:** deleted `lib/core/preview/`, `media_repositories.dart`, `media_models.dart`, `mini_player.dart`, `queue_sheet.dart`, and dead Video/Audio/Casting settings subscreens.
 - **Added 3 modular Kotlin libraries** (`:native:permissions`, `:native:notifications`, `:native:storage`) wired via new Pigeon contract `pigeons/system_api.dart` and 4 live `EventChannel` streams (`media_scan_events`, `media_change_events`, `permission_events`, `connectivity_events`).
