@@ -1,0 +1,135 @@
+name: Android Debug APK
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+  workflow_dispatch:
+
+concurrency:
+  group: android-debug-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: "3.50.4"
+  JAVA_VERSION: "17"
+
+jobs:
+  build-debug-apk:
+    name: Analyze, Test & Build Debug APK (arm64-v8a)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: gradle
+
+      - name: Set up Flutter ${{ env.FLUTTER_VERSION }}
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+          cache-key: "flutter-:os:-:channel:-:version:-:arch:-:hash:"
+
+      - name: Check Flutter & Android toolchain
+        run: |
+          flutter --version
+          dart --version
+          java -version
+
+      - name: Bootstrap Gradle wrapper (keeps binary JAR out of Git)
+        run: |
+          if [ ! -f android/gradlew ]; then
+            flutter create --org dev.personal --project-name personal_media_hub --platforms=android /tmp/flutter_tpl
+            cp /tmp/flutter_tpl/android/gradlew android/gradlew
+            cp /tmp/flutter_tpl/android/gradlew.bat android/gradlew.bat
+            mkdir -p android/gradle/wrapper
+            cp -r /tmp/flutter_tpl/android/gradle/wrapper/* android/gradle/wrapper/
+            chmod +x android/gradlew
+            rm -rf /tmp/flutter_tpl
+          fi
+
+      - name: Install pub dependencies
+        run: flutter pub get
+
+      - name: Generate Pigeon platform bindings
+        run: dart run pigeon --input pigeons/device_diagnostics_api.dart
+
+      - name: Run build_runner (Drift & Freezed)
+        run: dart run build_runner build --delete-conflicting-outputs
+
+      - name: Static analysis
+        run: flutter analyze --fatal-infos
+
+      - name: Unit & widget tests
+        run: flutter test
+
+      - name: Resolve version & build arm64-v8a debug APK
+        id: build_apk
+        run: |
+          APP_VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
+          BUILD_NUMBER="${{ github.run_number }}"
+          echo "app_version=${APP_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${BUILD_NUMBER}" >> "$GITHUB_OUTPUT"
+
+          flutter build apk \
+            --debug \
+            --target-platform android-arm64 \
+            --build-name="${APP_VERSION}" \
+            --build-number="${BUILD_NUMBER}"
+
+          APK_SRC="build/app/outputs/flutter-apk/app-debug.apk"
+          APK_DST="build/app/outputs/flutter-apk/personal-media-hub-v${APP_VERSION}-b${BUILD_NUMBER}-arm64-debug.apk"
+          mv "$APK_SRC" "$APK_DST"
+          echo "apk_path=${APK_DST}" >> "$GITHUB_OUTPUT"
+          ls -lh "$APK_DST"
+
+      - name: Inspect ELF 16 KB page-size alignment
+        if: always() && steps.build_apk.outputs.apk_path != ''
+        run: |
+          APK="${{ steps.build_apk.outputs.apk_path }}"
+          mkdir -p /tmp/so_check
+          unzip -oq "$APK" 'lib/arm64-v8a/*.so' -d /tmp/so_check || true
+          echo "### ELF 16 KB Alignment Check" >> "$GITHUB_STEP_SUMMARY"
+          if [ -d /tmp/so_check/lib/arm64-v8a ]; then
+            READELF=$(command -v llvm-readelf || command -v readelf || find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/ndk" -name llvm-readelf 2>/dev/null | head -n 1 || true)
+            for so in /tmp/so_check/lib/arm64-v8a/*.so; do
+              name=$(basename "$so")
+              if [ -n "$READELF" ]; then
+                align=$("$READELF" -l "$so" | awk '/LOAD/{print $NF}' | sort -u | tr '\n' ' ')
+                echo "- \`${name}\`: LOAD align = \`${align}\`" >> "$GITHUB_STEP_SUMMARY"
+              else
+                echo "- \`${name}\`: packaged (readelf unavailable on runner)" >> "$GITHUB_STEP_SUMMARY"
+              fi
+            done
+          else
+            echo "- No native \`lib/arm64-v8a/*.so\` libraries found." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: personal-media-hub-debug-arm64-b${{ steps.build_apk.outputs.build_number }}
+          path: ${{ steps.build_apk.outputs.apk_path }}
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Report build summary
+        if: always()
+        run: |
+          {
+            echo "### Personal Media Hub — Debug CI Summary"
+            echo "- **Status:** \`${{ job.status }}\`"
+            echo "- **Version:** \`${{ steps.build_apk.outputs.app_version }} (${{ steps.build_apk.outputs.build_number }})\`"
+            echo "- **Commit:** \`${{ github.sha }}\`"
+            echo "- **Target:** Android \`arm64-v8a\` debug APK (no emulator used)"
+          } >> "$GITHUB_STEP_SUMMARY"

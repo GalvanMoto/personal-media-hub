@@ -1,0 +1,877 @@
+# MASTER PROJECT PROMPT — PERSONAL MEDIA HUB
+
+Act as a Principal Android Engineer, Flutter Architect, Media Playback Specialist, UI/UX Designer and Senior Mobile Application Developer.
+
+I want to build a premium, feature-rich, Android-only personal media player application.
+
+This is a personal application, not a commercial SaaS product.
+
+The application should become my central hub for:
+- Playing local video files.
+- Playing audio and music.
+- Managing images and photos.
+- Managing personal media libraries.
+- Uploading personal videos to YouTube.
+- Saving and managing images through Google Drive.
+- Casting media to televisions and other supported devices.
+- Sharing media through Android's native sharing system.
+- Managing subtitles, audio tracks, codecs and playback configurations.
+
+The application must have a fantastic user experience, polished animations, excellent performance and a premium interface.
+
+Do not build a basic media player with a few buttons. Build a complete media management ecosystem.
+
+---
+
+# 2. NON-NEGOTIABLE DEVELOPMENT RULES
+
+1. Platform: Android ONLY.
+2. UI framework: Flutter.
+3. Native Android integrations: Kotlin.
+4. Use Android-native capabilities whenever Flutter plugins cannot provide the required functionality.
+5. Do not build an iOS application.
+6. Do not waste time configuring or testing iOS.
+7. Do not depend on macOS testing.
+8. I have limited storage on my MacBook. Avoid downloading unnecessary SDKs, emulators, large build dependencies or redundant assets onto it.
+9. I will provide a physical Android device or connect my phone using USB debugging / wireless ADB for development and testing.
+10. Prioritize real-device testing.
+11. Do not make an emulator mandatory.
+12. Keep architecture modular, scalable and maintainable.
+13. Never fake functionality. If something depends on hardware, codecs, licenses, APIs or Android versions, implement the proper compatibility checks.
+14. Do not mark a feature complete simply because its UI exists.
+15. Maintain proper documentation and implementation progress.
+
+Before starting development:
+- Inspect the development environment.
+- Check Flutter and Dart availability.
+- Check Android SDK and Gradle configuration.
+- Check available disk space.
+- Check connected Android devices using ADB.
+- Identify the minimum Android version based on required functionality.
+- Prepare a technical architecture.
+- Identify dependencies and licensing restrictions.
+
+If the current machine does not have sufficient storage, propose a remote Linux build environment or CI-based Android build workflow.
+
+Do not start installing large dependencies without checking available disk space.
+
+---
+
+# 3. TECHNOLOGY STACK
+
+Frontend:
+- Flutter
+- Dart
+- Material 3 with a completely customized design system.
+- Riverpod for state management.
+- GoRouter for navigation.
+- Freezed for immutable models.
+- Dio for network requests.
+
+Native Android:
+- Kotlin
+- Android Media3 / ExoPlayer
+- MediaSession
+- Android MediaStore
+- Storage Access Framework
+- Android Sharesheet
+- Android Keystore
+- Google Cast SDK
+- Android Picture-in-Picture
+- Native audio and video integrations.
+
+Media playback architecture:
+Create a modular playback engine abstraction.
+
+Evaluate:
+- AndroidX Media3 / ExoPlayer.
+- LibVLC.
+- mpv-android or another suitable native playback engine.
+
+Select the appropriate engine based on format support, hardware acceleration, subtitle capabilities, HDR support, licensing and maintenance.
+
+Do not assume one playback engine supports every codec or format.
+
+Local database:
+- SQLite using Drift or another suitable Flutter database.
+- Store media metadata, playlists, history, preferences and indexing information locally.
+
+Security:
+- Android Keystore.
+- Encrypted token storage.
+- OAuth 2.0.
+- Secure handling of Google credentials.
+
+Keep the application usable without creating an account or maintaining a custom backend.
+
+---
+
+# 4. COMPLETE APPLICATION MODULES
+
+## A. HOME DASHBOARD
+
+Create a beautiful media dashboard.
+
+Sections:
+- Continue Watching.
+- Recently Played.
+- Recently Added.
+- Video Library.
+- Music Library.
+- Images & Photos.
+- Favorites.
+- Playlists.
+- Downloads / Offline Media.
+- Connected Devices.
+- Cloud Media.
+- Quick Actions.
+
+Include:
+- Global media search.
+- Recent activity.
+- Storage usage.
+- Quick access to folders.
+- Recently connected casting devices.
+
+The home dashboard should be customizable.
+
+## B. VIDEO PLAYER
+
+This is one of the most important modules.
+
+Create a powerful, full-screen video player with:
+
+Playback:
+- Play / Pause.
+- Seek forward and backward.
+- Customizable seek intervals.
+- Playback speed from 0.25x to 4x where supported.
+- Frame stepping where supported.
+- Resume from last position.
+- Auto-play next video.
+- Loop.
+- A-B repeat.
+- Sleep timer.
+- Lock screen controls.
+- Gesture-based brightness adjustment.
+- Gesture-based volume adjustment.
+- Gesture-based seeking.
+- Double-tap seeking.
+- Zoom and fit modes.
+- Landscape and portrait playback.
+- Fullscreen.
+- Picture-in-Picture.
+
+Advanced features:
+- Subtitle selection.
+- External subtitle loading.
+- SRT, ASS, SSA, WebVTT and supported subtitle formats.
+- Multiple audio tracks.
+- Audio delay adjustment.
+- Subtitle delay adjustment.
+- Subtitle font, size, color and position.
+- Audio passthrough when supported.
+- Audio equalizer where supported.
+- Playback diagnostics.
+- Hardware/software decoder selection where available.
+
+Video formats and codecs:
+
+Implement support for as many formats as the device and selected engine can reliably decode.
+
+Container formats:
+- MP4
+- MKV
+- AVI
+- MOV
+- WebM
+- FLV
+- MPEG / MPG
+- TS
+- MTS
+- M2TS
+- 3GP
+- VOB
+- OGV
+
+Video codecs:
+- H.264 / AVC
+- H.265 / HEVC
+- AV1
+- VP8
+- VP9
+- MPEG-2
+- MPEG-4
+- VC-1
+- Other formats supported by the selected playback engine.
+
+Audio codecs:
+- MP3
+- AAC
+- FLAC
+- WAV
+- ALAC
+- Opus
+- Vorbis
+- AC3
+- E-AC3
+- DTS
+- DTS-HD
+- TrueHD
+- Dolby Digital Plus
+- Other supported formats.
+
+HDR and advanced audio/video:
+
+Investigate and implement:
+- HDR10.
+- HDR10+ where supported.
+- HLG.
+- Dolby Vision where supported.
+- Dolby Digital.
+- Dolby Digital Plus.
+- Dolby Atmos passthrough where supported.
+- DTS passthrough where supported.
+- 10-bit and high-bitrate video playback.
+
+IMPORTANT:
+Do not claim universal Dolby, HDR or codec compatibility.
+
+Check:
+- Device hardware decoder support.
+- Android version.
+- Media codec capabilities.
+- Display capabilities.
+- External audio equipment.
+- Codec licensing requirements.
+- Playback engine limitations.
+
+Display compatibility information and meaningful error messages when a format cannot be played.
+
+Do not illegally bundle proprietary codecs or Dolby components.
+
+## C. AUDIO PLAYER
+
+Create a complete music player.
+
+Features:
+- Music library.
+- Album browsing.
+- Artist browsing.
+- Genre browsing.
+- Folder-based browsing.
+- Queue management.
+- Playlists.
+- Favorites.
+- Recently played.
+- Shuffle.
+- Repeat.
+- Gapless playback where supported.
+- Crossfade where supported.
+- Equalizer.
+- Bass boost.
+- Virtualizer where supported.
+- Sleep timer.
+- Background playback.
+- Media notifications.
+- Lock-screen controls.
+- Bluetooth headset controls.
+- Headphone unplug detection.
+- Android Auto compatibility investigation.
+- Lyrics support.
+- Embedded album artwork.
+- Audio metadata editing.
+
+Support FLAC and other lossless audio formats.
+
+## D. IMAGE & PHOTO MANAGER
+
+Create a separate premium gallery experience.
+
+Features:
+- Grid and list layouts.
+- Albums.
+- Folder browsing.
+- Favorites.
+- Image search.
+- Image metadata.
+- EXIF information.
+- Image viewer.
+- Zoom and pan.
+- Slideshow.
+- Image rotation.
+- Crop.
+- Basic editing.
+- Duplicate detection.
+- Multi-select.
+- Bulk operations.
+- Sharing.
+
+Image formats:
+- JPEG / JPG.
+- PNG.
+- WebP.
+- GIF.
+- HEIC / HEIF where supported.
+- AVIF where supported.
+- RAW formats where supported.
+
+Image optimization:
+
+Implement intelligent image compression and optimization.
+
+My requirement is to reduce file size WITHOUT visibly degrading image quality.
+
+Prioritize:
+- Lossless PNG optimization.
+- Lossless WebP optimization where appropriate.
+- Metadata removal as an optional setting.
+- Lossless transformations.
+- Intelligent format selection.
+- Preservation of original image dimensions.
+
+For lossy formats, explain that reducing file size without any quality loss cannot always be guaranteed.
+
+Never silently overwrite original images.
+
+Provide:
+- Original file size.
+- Optimized file size.
+- Estimated savings.
+- Quality/format information.
+- Preview before saving.
+- Restore original option when originals are retained.
+
+## E. GOOGLE DRIVE INTEGRATION
+
+Connect my personal Google account through OAuth 2.0.
+
+Use Google Drive API.
+
+Features:
+- Connect / disconnect Google account.
+- Browse Drive folders.
+- Upload images.
+- Download images.
+- Create folders.
+- Organize media.
+- Rename files.
+- Delete files with confirmation.
+- Search files.
+- Upload progress.
+- Retry failed uploads.
+- Background upload where permitted.
+- Multiple-file upload.
+- Upload queue.
+- Storage information.
+
+Image workflow:
+
+1. Select images locally.
+2. Analyze image format and size.
+3. Offer lossless optimization.
+4. Show before/after comparison.
+5. Upload optimized output to Google Drive.
+6. Preserve originals unless I explicitly choose otherwise.
+
+Use resumable uploads for large files.
+
+Use the minimum required Google OAuth scopes.
+
+## F. YOUTUBE INTEGRATION
+
+Connect my personal YouTube account using Google OAuth 2.0 and YouTube Data API v3.
+
+The primary objective is uploading my personal videos to YouTube.
+
+Default upload privacy MUST ALWAYS be PRIVATE.
+
+Features:
+- Connect YouTube account.
+- Upload local videos.
+- Select multiple videos.
+- Video title.
+- Description.
+- Tags.
+- Thumbnail selection where supported.
+- Playlist selection.
+- Upload progress.
+- Upload queue.
+- Resumable uploads.
+- Retry failed uploads.
+- Upload history.
+- View upload status.
+- Open uploaded video in YouTube.
+- Manage uploaded video metadata.
+- Change privacy settings manually.
+
+Privacy:
+- Default privacy status: PRIVATE.
+- Never default to PUBLIC or UNLISTED.
+- Show privacy status before upload.
+- Require explicit confirmation before changing a private video to public or unlisted.
+
+Use the official YouTube Data API.
+
+Respect API quota limits, OAuth verification requirements and YouTube API policies.
+
+Do not implement unauthorized downloading of YouTube videos.
+
+## G. SCREEN CASTING & DEVICE CONNECTIVITY
+
+Create a complete casting module.
+
+Support investigation and integration of:
+
+- Google Cast / Chromecast.
+- DLNA / UPnP.
+- Compatible smart TVs.
+- Android TV.
+- Google TV.
+- External display connections.
+- Android system screen casting.
+
+Features:
+- Discover available devices.
+- Show nearby compatible devices.
+- Connect and disconnect.
+- Device status.
+- Playback controls from phone.
+- Volume control where supported.
+- Media queue synchronization where supported.
+- Cast local video.
+- Cast audio.
+- Cast supported images.
+- Display current connected device.
+
+Important distinction:
+
+Media casting and complete phone screen mirroring are different capabilities.
+
+Use official Android-supported system mechanisms for screen mirroring. Do not promise third-party apps unrestricted access to Miracast or protected display output.
+
+Investigate DRM, HDCP and external display restrictions.
+
+## H. ANDROID SHARING SYSTEM
+
+I want universal, native sharing options.
+
+Use Android's native Sharesheet and ACTION_SEND / ACTION_SEND_MULTIPLE intents.
+
+Support:
+- WhatsApp.
+- Telegram.
+- Gmail.
+- Bluetooth.
+- Nearby Share / Quick Share.
+- Google Drive.
+- Google Photos.
+- Instagram where supported.
+- Other installed compatible applications.
+
+Share:
+- Single video.
+- Multiple videos.
+- Audio.
+- Single image.
+- Multiple images.
+- Files.
+- Folder contents where supported.
+
+Preserve original file names and MIME types.
+
+Use content:// URIs and proper temporary URI permissions.
+
+Never expose private filesystem paths.
+
+Support:
+- Copy.
+- Save.
+- Open with.
+- Share link where available.
+- Direct sharing through installed applications.
+
+## I. FILE MANAGER
+
+Create a built-in file manager.
+
+Features:
+- Browse internal storage.
+- Browse SD card where available.
+- Browse user-selected directories.
+- Folder navigation.
+- Create folders.
+- Rename.
+- Move.
+- Copy.
+- Delete.
+- Multi-select.
+- File information.
+- File size.
+- File type.
+- Last modified.
+- Sort and filter.
+- Search.
+
+Use MediaStore and Storage Access Framework appropriately.
+
+Do not request unnecessary broad storage permissions.
+
+## J. ADDITIONAL FEATURES
+
+Also investigate and implement:
+
+- Android Picture-in-Picture.
+- Background audio.
+- Lock screen playback.
+- Android Auto.
+- Desktop mode / external display support.
+- Floating playback window where permitted.
+- Widget support.
+- Playback history.
+- Watch progress.
+- Favorite folders.
+- Custom themes.
+- Dark mode.
+- AMOLED black mode.
+- Backup and restore of application settings.
+- Import/export playlists.
+- Keyboard shortcuts for external keyboards.
+- Accessibility support.
+
+---
+
+# 5. PREMIUM UI/UX DESIGN SYSTEM
+
+The UI must feel like a professionally designed premium Android application.
+
+Avoid generic Flutter application design.
+
+Design direction:
+- Premium dark-first interface.
+- AMOLED black theme.
+- Deep charcoal surfaces.
+- Elegant accent colors.
+- Beautiful typography.
+- Smooth transitions.
+- Subtle gradients.
+- Carefully designed cards.
+- Beautiful album artwork presentation.
+- High-quality video thumbnails.
+- Excellent spacing and alignment.
+
+Navigation:
+- Home.
+- Videos.
+- Music.
+- Photos.
+- Browse.
+- Settings.
+
+Use a bottom navigation bar with a clean layout.
+
+Create:
+- Custom video player controls.
+- Custom audio player.
+- Beautiful Now Playing screen.
+- Media detail sheets.
+- Device connection interface.
+- Cloud integration screens.
+- Upload queue.
+- File manager.
+- Settings and advanced preferences.
+
+Animations:
+- Hero transitions.
+- Shared element transitions where appropriate.
+- Smooth page transitions.
+- Animated playback controls.
+- Animated mini-player.
+- Bottom sheet transitions.
+- Subtle loading animations.
+- Thumbnail loading effects.
+- Gesture feedback.
+
+Maintain 60 FPS as a baseline and support higher refresh rates where possible.
+
+Do not overuse animations at the cost of playback performance or battery life.
+
+Every screen must have:
+- Loading states.
+- Empty states.
+- Error states.
+- Permission-denied states.
+- Offline states.
+- Success feedback.
+
+---
+
+# 6. APP ARCHITECTURE
+
+Build a modular architecture.
+
+Suggested structure:
+
+lib/
+  app/
+  core/
+    constants/
+    theme/
+    router/
+    database/
+    permissions/
+    security/
+    utilities/
+  features/
+    home/
+    videos/
+    audio/
+    photos/
+    file_manager/
+    playlists/
+    search/
+    casting/
+    youtube/
+    google_drive/
+    sharing/
+    settings/
+  shared/
+    widgets/
+    models/
+    services/
+
+android/
+  app/
+  media_engine/
+  casting/
+  storage/
+  integrations/
+  platform_channels/
+
+Keep native Kotlin modules separated by responsibility.
+
+Create well-defined platform channels or Pigeon interfaces between Flutter and Kotlin.
+
+Never put all native logic into MainActivity.
+
+---
+
+# 7. PERFORMANCE REQUIREMENTS
+
+The application must handle large personal media libraries.
+
+Implement:
+- Background media indexing.
+- Incremental scanning.
+- Thumbnail caching.
+- Lazy loading.
+- Pagination.
+- Database indexing.
+- Efficient image decoding.
+- Memory-aware caching.
+- Background task management.
+- Cancellation of long-running tasks.
+- Upload queue persistence.
+- Playback state persistence.
+
+Avoid:
+- Loading all media into memory.
+- Repeated full storage scans.
+- Unnecessary network requests.
+- Rebuilding the entire UI during playback.
+- Excessive background processing.
+
+Battery efficiency is important.
+
+---
+
+# 8. SECURITY & PRIVACY
+
+This application contains my personal media.
+
+Requirements:
+- No mandatory login for local playback.
+- No unnecessary analytics.
+- No advertising.
+- No unauthorized data collection.
+- No public media uploads by default.
+- Secure OAuth token storage.
+- Minimum required permissions.
+- Secure file sharing.
+- Explicit confirmation before deleting files.
+- Explicit confirmation before changing YouTube privacy.
+- Clear account disconnect functionality.
+
+Google account integrations must follow official API requirements.
+
+---
+
+# 9. PHYSICAL DEVICE DEVELOPMENT WORKFLOW
+
+This is a strict requirement.
+
+I will connect my actual Android phone through USB debugging or wireless ADB.
+
+Development must follow this workflow:
+
+1. Detect the connected device.
+2. Read Android version and device information.
+3. Verify ADB connection.
+4. Build the Android APK.
+5. Install directly on the connected device.
+6. Launch the application.
+7. Inspect logs.
+8. Identify issues.
+9. Fix issues.
+10. Rebuild and reinstall.
+11. Verify actual functionality on the physical device.
+
+Use:
+- adb devices
+- adb install
+- adb logcat
+- flutter devices
+- flutter run -d <device-id>
+- flutter build apk
+
+Do not require a macOS simulator or Android emulator.
+
+If the current machine has insufficient storage, move builds and SDK-heavy operations to a remote Linux machine or CI environment.
+
+I can provide the physical Android device for testing.
+
+Do not claim that a feature works unless it has been verified on an appropriate physical device or the limitation is clearly documented.
+
+---
+
+# 10. DEVELOPMENT PHASES
+
+Do not attempt to build everything in one step.
+
+Follow these phases.
+
+PHASE 1 — Research and Architecture
+- Technical feasibility.
+- Codec compatibility.
+- Playback engine selection.
+- Android version requirements.
+- API research.
+- Licensing research.
+- Folder architecture.
+- Database schema.
+- UI architecture.
+
+PHASE 2 — Design System
+- Theme.
+- Typography.
+- Navigation.
+- Reusable components.
+- Home dashboard.
+- Premium visual language.
+
+PHASE 3 — Core Media Player
+- Local media indexing.
+- Video player.
+- Audio player.
+- Subtitle support.
+- Playback history.
+- Background audio.
+- Media controls.
+
+PHASE 4 — Image Manager
+- Gallery.
+- Image viewer.
+- Image optimization.
+- File management.
+- Albums.
+
+PHASE 5 — Google Integrations
+- OAuth.
+- Google Drive.
+- YouTube.
+- Upload queues.
+- Private upload defaults.
+
+PHASE 6 — Casting and Sharing
+- Google Cast.
+- DLNA / UPnP.
+- Android Sharesheet.
+- External display support.
+
+PHASE 7 — Advanced Features
+- HDR.
+- Dolby compatibility.
+- Advanced audio.
+- Picture-in-Picture.
+- Android Auto.
+- Performance optimization.
+
+PHASE 8 — Final Device Validation
+- Physical Android device testing.
+- Playback compatibility.
+- Memory usage.
+- Battery usage.
+- Network failures.
+- Permission handling.
+- Build optimization.
+
+---
+
+# 11. DOCUMENTATION
+
+Maintain these files:
+
+README.md
+ARCHITECTURE.md
+DEVELOPMENT_PLAN.md
+FEATURES.md
+CODEC_COMPATIBILITY.md
+ANDROID_DEVICE_COMPATIBILITY.md
+GOOGLE_INTEGRATIONS.md
+API_CONFIGURATION.md
+PERMISSIONS.md
+CHANGELOG.md
+KNOWN_LIMITATIONS.md
+
+Maintain a feature status:
+
+- Not Started.
+- In Progress.
+- Implemented.
+- Device Verified.
+- Limited by Device.
+- Blocked by Licensing/API.
+
+---
+
+# 12. FIRST TASK — DO NOT START CODING IMMEDIATELY
+
+Start by conducting a detailed technical feasibility assessment.
+
+I want you to deliver:
+
+1. Recommended Flutter + Kotlin architecture.
+2. Recommended media playback engine and alternatives.
+3. Codec compatibility strategy.
+4. HDR and Dolby compatibility limitations.
+5. Google Drive API integration architecture.
+6. YouTube Data API upload architecture.
+7. Casting architecture.
+8. Database schema.
+9. Complete application folder structure.
+10. Detailed development roadmap.
+11. Dependencies and licensing assessment.
+12. Physical Android device development setup.
+13. Storage-conscious build strategy.
+
+Identify technical risks before implementation.
+
+Do not remove requirements just because they are difficult.
+
+Where Android or hardware limitations exist, explain them and implement the best supported alternative.
+
+Once the architecture and development plan are ready, proceed phase by phase.
+
+Work like a senior engineer who owns the complete product, not someone who only generates code snippets.
+
+The final result must be a stable, polished, premium Android media application.

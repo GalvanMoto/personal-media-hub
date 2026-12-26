@@ -1,0 +1,127 @@
+name: Android Release Preparation
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: "Optional version override (blank uses pubspec.yaml)"
+        required: false
+        type: string
+
+env:
+  FLUTTER_VERSION: "3.50.4"
+  JAVA_VERSION: "17"
+
+jobs:
+  prepare-release:
+    name: Release Readiness Check & Dry-Run Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: gradle
+
+      - name: Set up Flutter ${{ env.FLUTTER_VERSION }}
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+          cache-key: "flutter-:os:-:channel:-:version:-:arch:-:hash:"
+
+      - name: Bootstrap Gradle wrapper
+        run: |
+          if [ ! -f android/gradlew ]; then
+            flutter create --org dev.personal --project-name personal_media_hub --platforms=android /tmp/flutter_tpl
+            cp /tmp/flutter_tpl/android/gradlew android/gradlew
+            cp /tmp/flutter_tpl/android/gradlew.bat android/gradlew.bat
+            mkdir -p android/gradle/wrapper
+            cp -r /tmp/flutter_tpl/android/gradle/wrapper/* android/gradle/wrapper/
+            chmod +x android/gradlew
+            rm -rf /tmp/flutter_tpl
+          fi
+
+      - name: Check signing secrets presence (NEVER prints secret values)
+        id: secrets_check
+        env:
+          HAS_KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+          HAS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+          HAS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS != '' }}
+          HAS_KEYPASS: ${{ secrets.ANDROID_KEY_PASSWORD != '' }}
+        run: |
+          if [ "$HAS_KS" = "true" ] && [ "$HAS_PASS" = "true" ] && [ "$HAS_ALIAS" = "true" ] && [ "$HAS_KEYPASS" = "true" ]; then
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "All release signing secrets detected."
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Release signing secrets are not configured. Building unsigned release dry-run only."
+          fi
+
+      - name: Decode release keystore from secret (when configured)
+        if: steps.secrets_check.outputs.signed == 'true'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - name: Install dependencies, generate code, analyze & test
+        run: |
+          flutter pub get
+          dart run pigeon --input pigeons/device_diagnostics_api.dart
+          dart run build_runner build --delete-conflicting-outputs
+          flutter analyze --fatal-infos
+          flutter test
+
+      - name: Build release APK (signed if secrets present, otherwise unsigned dry-run)
+        id: build_release
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          APP_VERSION="${{ inputs.version_name }}"
+          if [ -z "$APP_VERSION" ]; then
+            APP_VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
+          fi
+          BUILD_NUMBER="${{ github.run_number }}"
+
+          flutter build apk \
+            --release \
+            --target-platform android-arm64 \
+            --build-name="${APP_VERSION}" \
+            --build-number="${BUILD_NUMBER}"
+
+          # Output filename depends on whether release signingConfig was attached.
+          if [ -f build/app/outputs/flutter-apk/app-release.apk ]; then
+            SRC="build/app/outputs/flutter-apk/app-release.apk"
+          else
+            SRC="build/app/outputs/flutter-apk/app-release-unsigned.apk"
+          fi
+          LABEL=$( [ "${{ steps.secrets_check.outputs.signed }}" = "true" ] && echo "signed" || echo "unsigned" )
+          DST="build/app/outputs/flutter-apk/personal-media-hub-v${APP_VERSION}-b${BUILD_NUMBER}-arm64-release-${LABEL}.apk"
+          mv "$SRC" "$DST"
+          echo "apk_path=${DST}" >> "$GITHUB_OUTPUT"
+          echo "label=${LABEL}" >> "$GITHUB_OUTPUT"
+          echo "version=${APP_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${BUILD_NUMBER}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload release preparation artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: personal-media-hub-release-${{ steps.build_release.outputs.label }}-arm64-b${{ steps.build_release.outputs.build_number }}
+          path: ${{ steps.build_release.outputs.apk_path }}
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Clean temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
