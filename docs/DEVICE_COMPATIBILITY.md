@@ -1,6 +1,6 @@
 # Device Compatibility & ColorOS Engineering Guide
 
-> **Primary Validation Target:** Realme / OPPO smartphone running **ColorOS / realme UI** (exact model, Android version, and API level **not yet provided**).
+> **Primary Validation Target:** **OPPO `CPH2651`** (`OP5AA5L1`, **MediaTek `mt6991`**), **Android 17 (API 37)**, **ColorOS `V17.0.0`** — connected & verified via USB ADB (`8XPBAEZ5AQSSHAUC`) on 2026-12-27.
 > **Core Rule:** Detect real capabilities at runtime using Android APIs (`Build`, `Display.HdrCapabilities`, `MediaCodecList`, `AudioManager`, `StatFs`, `ContextCompat.checkSelfPermission`). Never hardcode assumptions from manufacturer branding alone.
 
 ---
@@ -12,9 +12,12 @@
 | Host MacBook | macOS 27.2.1 (`arm64`, 16 GB RAM), **4.6 GiB free disk** |
 | Local Flutter / Dart | Not installed (kept off Mac intentionally; built via GitHub Actions Linux CI) |
 | Local `adb` / Java | `adb 37.0.1` · OpenJDK 17 · Homebrew Android CLI tools (API 34, 524 MB) |
-| Target Phone | Realme / OPPO (ColorOS / realme UI) — **model & Android version TBD** |
-| Phone Attached? | Not currently connected via ADB |
-| Android Floor / Target | `minSdk 26` (Android 8.0) · `targetSdk 36` / `compileSdk 36` (Android 16) |
+| Target Phone | **OPPO `CPH2651`** (`OP5AA5L1`, `mt6991`, `arm64-v8a`) — **Android 17 (API 37)**, **ColorOS `V17.0.0`** |
+| Phone Attached? | **YES** — `8XPBAEZ5AQSSHAUC` (USB ADB, `device` state) |
+| Kernel Page Size | `4096` bytes (still enforce 16 KB ELF alignment checks in CI for future phones) |
+| Display Panel | `1080×2374` active (native `1256×2760`), `60/90/120 Hz` (adaptive down to `20 Hz`), **Dolby Vision, HDR10, HLG, HDR10+** (`1000 nits` reported) |
+| Internal Storage | `220.3 GB` total · `24.6 GB` free (live `StatFs` verified) |
+| Android Floor / Target | `minSdk 26` (Android 8.0) · `targetSdk 36` / `compileSdk 36` (Android 16; runs cleanly on API 37) |
 
 ---
 
@@ -72,8 +75,8 @@ Currently reports **real live data** from Android APIs:
 
 ---
 
-## 5. Physical Device Validation Log *(To Populate After First APK Install)*
+## 5. Physical Device Validation Log *(Verified on Real Hardware 2026-12-27)*
 
-| Device Model | ColorOS / realme UI | Android (API) | ABI | Display / HDR | HW Decoders | Notes |
+| Device Model | ColorOS / realme UI | Android (API) | ABI / Page | Display / HDR | HW Decoders (`MediaCodecList`) | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| *Pending physical device install* | — | — | — | — | — | Copy output from Settings → Device Diagnostics |
+| **OPPO `CPH2651`** (`OP5AA5L1`, `mt6991`) | **`V17.0.0`** | **17 (API 37)** · Patch `2026-12-01` | `arm64-v8a` / 4 KB | `1080×2374` active (`1256×2760` native), `60–120 Hz`, **Dolby Vision, HDR10, HLG, HDR10+** | **13 video HW:** `av01` (`OMX`/`c2`/lowlatency), `avc`, `hevc`, `vp9`, **`dolby-vision` (`c2.dolby.decoder.hevc`)** · **0 audio HW** (SW/OMX incl. `OMX.MTK.AUDIO.DECODER.ALAC` in XML) | Phase 2 APK (`b8`, `PID 30296`) installed & ran cleanly with **0 Flutter/Pigeon crashes**; Light/Charcoal/AMOLED themes, Preview UI, Videos, Music + `MiniPlayer`, Photos, Settings, and Diagnostics verified visually. BT audio route detected (`Dubstep BL1220` A2DP/SCO). `24.6 GB` free / `220.3 GB` total. |

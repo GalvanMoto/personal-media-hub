@@ -73,6 +73,8 @@ class _MusicScreenState extends ConsumerState<MusicScreen> {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
+          duration: const Duration(seconds: 2),
+          margin: const EdgeInsets.fromLTRB(12, 0, 12, 80),
           content: Text(
             'Loaded "${track.title}" into Mini-Player (UI preview only — Media3 engine in Phase 3).',
           ),

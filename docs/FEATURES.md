@@ -29,9 +29,9 @@ Allowed statuses (per master spec):
 | Settings Hub (8 sections + real SQLite persistence + temp cache clear) | Implemented | P2 | Includes live Device Diagnostics & open-source licenses |
 | Repository contracts + isolated preview layer (`lib/core/preview/`) | Implemented | P2 | Strictly separated from production empty/Drift repos |
 | Drift SQLite foundation (11 UUID entities, WAL, FK, migrations) | Implemented | P1 | Unchanged `schemaVersion = 1`; expanded preferences & tests |
-| Live native Kotlin `DeviceDiagnosticsProvider` via Pigeon | Implemented | P1 | Reports model, ColorOS version, HDR, codecs, audio routes, storage, perms |
+| Live native Kotlin `DeviceDiagnosticsProvider` via Pigeon | Device Verified | P1 | Verified on **OPPO `CPH2651` / Android 17 (API 37) / ColorOS `V17.0.0`** |
 | GitHub Actions Debug APK & Release Prep CI workflows | Implemented | P1 | `arm64-v8a` split + Pigeon + build_runner + analyze + test + 16 KB ELF check |
-| Physical Realme/OPPO device validation | Not Started | P2/P3 | Awaiting APK install on phone |
+| Physical Realme/OPPO device validation (Phase 2 UI Shell) | Device Verified | P2 | Verified on **OPPO `CPH2651`** (`8XPBAEZ5AQSSHAUC`): AMOLED/Charcoal/Light, 5 tabs, Preview, Diagnostics |
 
 ## A. Home Dashboard
 

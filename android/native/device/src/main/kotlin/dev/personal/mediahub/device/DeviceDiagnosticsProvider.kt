@@ -143,6 +143,7 @@ class DeviceDiagnosticsProvider(private val context: Context) {
     private fun mapAudioDeviceType(type: Int): String = when (type) {
         AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "Built-in Speaker"
         AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "Earpiece"
+        AudioDeviceInfo.TYPE_TELEPHONY -> "Telephony"
         AudioDeviceInfo.TYPE_WIRED_HEADSET -> "Wired Headset"
         AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> "Wired Headphones"
         AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> "Bluetooth A2DP"

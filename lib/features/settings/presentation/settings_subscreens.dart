@@ -540,6 +540,7 @@ class DeviceDiagnosticsScreen extends ConsumerWidget {
         children: [
           diagnostics.when(
             data: (d) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 MediaCard(
                   padding: AppSpacing.cardPadding,
