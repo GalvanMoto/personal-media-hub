@@ -1,9 +1,5 @@
 import 'package:drift/drift.dart';
-import 'package:uuid/uuid.dart';
-
 import '../converters.dart';
-
-const Uuid _uuid = Uuid();
 
 /// Indexed media directories from MediaStore buckets or user-granted SAF trees.
 @DataClassName('MediaFolderRow')
@@ -13,7 +9,7 @@ class MediaFolders extends Table {
   @override
   String get tableName => 'media_folders';
 
-  TextColumn get id => text().clientDefault(() => _uuid.v4())();
+  TextColumn get id => text().clientDefault(newRecordId)();
   TextColumn get sourceType => text().map(const StorageSourceConverter())();
   TextColumn get uri => text().unique()();
   TextColumn get relativePath => text().nullable()();
@@ -38,7 +34,7 @@ class MediaFiles extends Table {
   @override
   String get tableName => 'media_files';
 
-  TextColumn get id => text().clientDefault(() => _uuid.v4())();
+  TextColumn get id => text().clientDefault(newRecordId)();
   TextColumn get contentUri => text().unique()();
   IntColumn get mediaStoreId => integer().nullable()();
   TextColumn get folderId => text()

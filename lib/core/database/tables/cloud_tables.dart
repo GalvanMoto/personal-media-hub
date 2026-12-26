@@ -1,11 +1,7 @@
 import 'package:drift/drift.dart';
-import 'package:uuid/uuid.dart';
-
 import '../../constants/app_constants.dart';
 import '../converters.dart';
 import 'media_tables.dart';
-
-const Uuid _uuid = Uuid();
 
 /// Connected cloud account metadata ONLY.
 /// SECURITY: OAuth access/refresh tokens MUST NEVER be stored in SQLite.
@@ -16,7 +12,7 @@ class CloudAccounts extends Table {
   @override
   String get tableName => 'cloud_accounts';
 
-  TextColumn get id => text().clientDefault(() => _uuid.v4())();
+  TextColumn get id => text().clientDefault(newRecordId)();
   TextColumn get provider => text().map(const CloudProviderConverter())();
   TextColumn get accountSubjectId => text()();
   TextColumn get email => text()();
@@ -39,7 +35,7 @@ class UploadTasks extends Table {
   @override
   String get tableName => 'upload_tasks';
 
-  TextColumn get id => text().clientDefault(() => _uuid.v4())();
+  TextColumn get id => text().clientDefault(newRecordId)();
   TextColumn get cloudAccountId => text()
       .nullable()
       .references(CloudAccounts, #id, onDelete: KeyAction.setNull)();

@@ -1,9 +1,6 @@
 import 'package:drift/drift.dart';
-import 'package:uuid/uuid.dart';
-
+import '../converters.dart';
 import 'media_tables.dart';
-
-const Uuid _uuid = Uuid();
 
 /// User-created playlists (video, audio, or mixed).
 @DataClassName('PlaylistRow')
@@ -12,7 +9,7 @@ class Playlists extends Table {
   @override
   String get tableName => 'playlists';
 
-  TextColumn get id => text().clientDefault(() => _uuid.v4())();
+  TextColumn get id => text().clientDefault(newRecordId)();
   TextColumn get name => text()();
   TextColumn get kind => text()(); // 'video' | 'audio' | 'mixed'
   TextColumn get description => text().nullable()();
@@ -34,7 +31,7 @@ class PlaylistItems extends Table {
   @override
   String get tableName => 'playlist_items';
 
-  TextColumn get id => text().clientDefault(() => _uuid.v4())();
+  TextColumn get id => text().clientDefault(newRecordId)();
   TextColumn get playlistId =>
       text().references(Playlists, #id, onDelete: KeyAction.cascade)();
   TextColumn get mediaFileId =>
@@ -54,7 +51,7 @@ class PlaybackHistories extends Table {
   @override
   String get tableName => 'playback_history';
 
-  TextColumn get id => text().clientDefault(() => _uuid.v4())();
+  TextColumn get id => text().clientDefault(newRecordId)();
   TextColumn get mediaFileId =>
       text().references(MediaFiles, #id, onDelete: KeyAction.cascade)();
   IntColumn get startedAtMs => integer()();
@@ -100,7 +97,7 @@ class Favorites extends Table {
   @override
   String get tableName => 'favorites';
 
-  TextColumn get id => text().clientDefault(() => _uuid.v4())();
+  TextColumn get id => text().clientDefault(newRecordId)();
   TextColumn get mediaFileId =>
       text().references(MediaFiles, #id, onDelete: KeyAction.cascade)();
   IntColumn get createdAtMs => integer()();

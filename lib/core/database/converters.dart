@@ -1,4 +1,11 @@
 import 'package:drift/drift.dart';
+import 'package:uuid/uuid.dart';
+
+const Uuid _uuidGenerator = Uuid();
+
+/// Generates a random UUID v4 identifier for Drift `clientDefault` columns.
+/// Kept public in `converters.dart` so generated `app_database.g.dart` can invoke it.
+String newRecordId() => _uuidGenerator.v4();
 
 /// Shared media categories stored in Drift and used across repositories.
 enum MediaType {
