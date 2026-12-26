@@ -8,6 +8,8 @@ import 'package:pigeon/pigeon.dart';
         'android/app/src/main/kotlin/dev/personal/mediahub/platform/SystemApi.g.kt',
     kotlinOptions: KotlinOptions(
       package: 'dev.personal.mediahub.platform',
+      // Shares the FlutterError class generated for device_diagnostics_api.dart.
+      includeErrorClass: false,
     ),
   ),
 )
@@ -117,7 +119,7 @@ class CloudConfigStatusDto {
 abstract class PermissionsHostApi {
   List<PermissionEntryDto> getAllPermissionStatuses();
 
-  @async
+  @asyncCallback
   PermissionStatusDto requestPermission(String permissionKey);
 
   void openAppSettings();
@@ -142,7 +144,7 @@ abstract class MediaLibraryHostApi {
 
   void stopMediaObserver();
 
-  @async
+  @asyncCallback
   String? getThumbnailPath(
     String contentUri,
     String mediaType,
@@ -150,19 +152,19 @@ abstract class MediaLibraryHostApi {
     int heightPx,
   );
 
-  @async
+  @asyncCallback
   String? getImagePreviewPath(
     String contentUri,
     int maxEdgePx,
   );
 
-  @async
+  @asyncCallback
   ExifDataDto? readImageExif(String contentUri);
 
-  @async
+  @asyncCallback
   int getThumbnailCacheSizeBytes();
 
-  @async
+  @asyncCallback
   void clearThumbnailCache();
 
   bool openWithSystem(
@@ -176,38 +178,38 @@ abstract class MediaLibraryHostApi {
     String? title,
   );
 
-  @async
+  @asyncCallback
   SafFolderDto? pickSafFolder();
 
   List<SafFolderDto> getGrantedSafFolders();
 
   void revokeSafFolder(String treeUri);
 
-  @async
+  @asyncCallback
   List<SafEntryDto> listSafDirectory(
     String treeUri,
     String? parentDocumentUri,
   );
 
-  @async
+  @asyncCallback
   bool deleteMediaUris(List<String> contentUris);
 
-  @async
+  @asyncCallback
   bool deleteSafDocument(String documentUri);
 
-  @async
+  @asyncCallback
   String? renameSafDocument(
     String documentUri,
     String newName,
   );
 
-  @async
+  @asyncCallback
   String? createSafFolder(
     String parentDocumentUri,
     String name,
   );
 
-  @async
+  @asyncCallback
   String? copySafDocument(
     String sourceUri,
     String destinationFolderUri,
@@ -215,7 +217,7 @@ abstract class MediaLibraryHostApi {
     String mimeType,
   );
 
-  @async
+  @asyncCallback
   String? moveSafDocument(
     String sourceUri,
     String destinationFolderUri,

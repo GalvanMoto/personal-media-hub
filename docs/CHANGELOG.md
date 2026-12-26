@@ -9,6 +9,7 @@ All notable changes are recorded here (Keep a Changelog format).
 - Files hidden from incremental scans (e.g. after widening photo/video access) are detected and trigger one full rescan of that media type. Widening access in system settings now starts a scan on return when auto-scan is on.
 - Cancelling a scan no longer leaves the app stuck on "scanning".
 - Music scanning no longer requests folder columns that do not exist on Android 8–9.
+- Repaired the Android build for Pigeon 31 (`@asyncCallback`, one shared `FlutterError` class).
 - Added `test/media_sync_test.dart`, `AudioColumnsTest.kt`, and a CI step for Kotlin unit tests.
 
 ### Phase 2 — Production UI, Real Data & Android System Integration (2026-12-27)
