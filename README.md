@@ -12,24 +12,25 @@ Android-only personal media hub built with **Flutter (Dart)** and **native Andro
 
 | Document | Purpose |
 | :--- | :--- |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Flutter + Kotlin modular architecture, Riverpod/GoRouter/Drift/Pigeon, Media3-first + LibVLC abstraction, casting, dependencies & licenses |
-| [DEVICE_COMPATIBILITY.md](DEVICE_COMPATIBILITY.md) | Realme/OPPO ColorOS behavior, Android API 26–36 matrix, Device Diagnostics module, physical device validation log |
-| [CODEC_COMPATIBILITY.md](CODEC_COMPATIBILITY.md) | Containers, codecs, subtitles, HDR10/HDR10+/HLG/Dolby Vision, Atmos/DTS passthrough, engine licensing & maintenance |
-| [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) | Drift/SQLite schema (11 UUID-based entities, WAL mode, indexes, migrations, transactions, local-first security) |
-| [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) | 8-phase roadmap, exit criteria, technical risks & mitigations |
-| [CI_CD.md](CI_CD.md) | GitHub Actions Debug & Release-prep workflows, caching, secrets, and full ADB / wireless debugging commands |
-| [PERMISSIONS.md](PERMISSIONS.md) | Least-privilege API 26–36 permissions matrix, SAF vs MediaStore, ColorOS guidance |
-| [GOOGLE_INTEGRATIONS.md](GOOGLE_INTEGRATIONS.md) | OAuth 2.0 (Keystore + Tink DataStore), Drive `drive.file` resumable upload, YouTube private-by-default & June 2026 quota buckets |
-| [FEATURES.md](FEATURES.md) | Master feature tracker using honest statuses |
-| [API_CONFIGURATION.md](API_CONFIGURATION.md) | Google Cloud Console setup, SHA-1 signing, CI secrets, network security config |
-| [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) | Hardware, ColorOS, HDR/Dolby, licensing, mirroring, and API constraints |
-| [CHANGELOG.md](CHANGELOG.md) | Versioned history |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Flutter + Kotlin modular architecture, Riverpod/GoRouter/Drift/Pigeon, Media3-first + LibVLC abstraction, casting, dependencies & licenses |
+| [docs/DEVICE_COMPATIBILITY.md](docs/DEVICE_COMPATIBILITY.md) | Realme/OPPO ColorOS behavior, Android API 26–36 matrix, Device Diagnostics module, physical device validation log |
+| [docs/CODEC_COMPATIBILITY.md](docs/CODEC_COMPATIBILITY.md) | Containers, codecs, subtitles, HDR10/HDR10+/HLG/Dolby Vision, Atmos/DTS passthrough, engine licensing & maintenance |
+| [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) | Drift/SQLite schema (11 UUID-based entities, WAL mode, indexes, migrations, transactions, local-first security) |
+| [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md) | 8-phase roadmap, exit criteria, technical risks & mitigations |
+| [docs/CI_CD.md](docs/CI_CD.md) | GitHub Actions Debug & Release-prep workflows, caching, secrets, and full ADB / wireless debugging commands |
+| [docs/PERMISSIONS.md](docs/PERMISSIONS.md) | Least-privilege API 26–36 permissions matrix, SAF vs MediaStore, ColorOS guidance |
+| [docs/GOOGLE_INTEGRATIONS.md](docs/GOOGLE_INTEGRATIONS.md) | OAuth 2.0 (Keystore + Tink DataStore), Drive `drive.file` resumable upload, YouTube private-by-default & June 2026 quota buckets |
+| [docs/FEATURES.md](docs/FEATURES.md) | Master feature tracker using honest statuses |
+| [docs/API_CONFIGURATION.md](docs/API_CONFIGURATION.md) | Google Cloud Console setup, SHA-1 signing, CI secrets, network security config |
+| [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) | Hardware, ColorOS, HDR/Dolby, licensing, mirroring, and API constraints |
+| [docs/CHANGELOG.md](docs/CHANGELOG.md) | Versioned history |
 
 ---
 
 ## Project Layout
 
 ```text
+├── docs/                          # Architecture, compatibility, schema, CI/CD, and planning docs
 ├── .github/workflows/
 │   ├── android-debug.yml          # Cloud CI: Pigeon, build_runner, analyze, test, arm64 debug APK
 │   └── android-release-prep.yml   # Manual release readiness check & dry-run
@@ -74,7 +75,7 @@ adb shell monkey -p dev.personal.mediahub.debug -c android.intent.category.LAUNC
 adb logcat -v time | grep -E "dev.personal.mediahub|flutter|AndroidRuntime"
 ```
 
-See [CI_CD.md](CI_CD.md) for wireless debugging, uninstall, memory profiling, and release preparation details.
+See [docs/CI_CD.md](docs/CI_CD.md) for wireless debugging, uninstall, memory profiling, and release preparation details.
 
 ---
 

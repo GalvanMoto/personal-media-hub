@@ -458,16 +458,20 @@ CREATE VIRTUAL TABLE media_fts USING fts5(
 ```text
 multimedia player/
 ├── README.md
-├── ARCHITECTURE.md
-├── DEVELOPMENT_PLAN.md
-├── FEATURES.md
-├── CODEC_COMPATIBILITY.md
-├── ANDROID_DEVICE_COMPATIBILITY.md
-├── GOOGLE_INTEGRATIONS.md
-├── API_CONFIGURATION.md
-├── PERMISSIONS.md
-├── CHANGELOG.md
-├── KNOWN_LIMITATIONS.md
+├── docs/
+│   ├── ARCHITECTURE.md
+│   ├── DEVICE_COMPATIBILITY.md
+│   ├── DATABASE_SCHEMA.md
+│   ├── DEVELOPMENT_PLAN.md
+│   ├── CI_CD.md
+│   ├── FEATURES.md
+│   ├── CODEC_COMPATIBILITY.md
+│   ├── ANDROID_DEVICE_COMPATIBILITY.md
+│   ├── GOOGLE_INTEGRATIONS.md
+│   ├── API_CONFIGURATION.md
+│   ├── PERMISSIONS.md
+│   ├── CHANGELOG.md
+│   └── KNOWN_LIMITATIONS.md
 ├── pubspec.yaml
 ├── analysis_options.yaml
 ├── pigeons/                             # Pigeon Dart <-> Kotlin interface definitions

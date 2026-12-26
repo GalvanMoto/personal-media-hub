@@ -6,7 +6,7 @@
 
 ## 1. Workflows Configured
 
-### 1. Debug APK — [`.github/workflows/android-debug.yml`](.github/workflows/android-debug.yml)
+### 1. Debug APK — [`.github/workflows/android-debug.yml`](../.github/workflows/android-debug.yml)
 - **Triggers:** `push` (`main`, `develop`), `pull_request` (`main`, `develop`), manual `workflow_dispatch`.
 - **Toolchain:** Temurin Java 17 (Gradle cache enabled) + Flutter `3.50.4` (`stable`, cached via `subosito/flutter-action@v2`).
 - **Gradle Wrapper Strategy:** Binary `gradle-wrapper.jar` is gitignored; CI bootstraps `gradlew` + `gradle/wrapper/*` from the exact pinned Flutter SDK template before building.
@@ -20,7 +20,7 @@
   7. **ELF 16 KB page-size alignment inspection** logged to GitHub Step Summary
   8. Artifact upload: `personal-media-hub-debug-arm64-b<run_number>` (14-day retention)
 
-### 2. Release Preparation — [`.github/workflows/android-release-prep.yml`](.github/workflows/android-release-prep.yml)
+### 2. Release Preparation — [`.github/workflows/android-release-prep.yml`](../.github/workflows/android-release-prep.yml)
 - **Trigger:** Manual `workflow_dispatch` only.
 - **Security Guarantee:** Zero keystores, passwords, or OAuth secrets exist in Git.
 - **Behavior:**
