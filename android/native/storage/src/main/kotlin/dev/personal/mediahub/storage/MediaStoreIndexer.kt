@@ -117,9 +117,10 @@ class MediaStoreIndexer(
                 }
 
                 if (cancelFlag.get()) {
-                    emit(mapOf("type" to "cancelled"))
+                    finish(mapOf("type" to "cancelled"))
                 } else {
-                    emit(
+                    if (notifyProgress) onCompleteNotify(videoCount, audioCount, imageCount)
+                    finish(
                         mapOf(
                             "type" to "completed",
                             "completedAtMs" to System.currentTimeMillis(),
@@ -137,18 +138,15 @@ class MediaStoreIndexer(
                             "presentImageUris" to presentImageUris,
                         ),
                     )
-                    if (notifyProgress) onCompleteNotify(videoCount, audioCount, imageCount)
                 }
             } catch (e: SecurityException) {
                 val msg = e.message ?: "Media permission was revoked during scan."
-                emit(mapOf("type" to "error", "message" to msg))
+                finish(mapOf("type" to "error", "message" to msg))
                 if (notifyProgress) onErrorNotify(msg)
             } catch (e: Throwable) {
                 val msg = e.message ?: "Unexpected MediaStore indexing failure."
-                emit(mapOf("type" to "error", "message" to msg))
+                finish(mapOf("type" to "error", "message" to msg))
                 if (notifyProgress) onErrorNotify(msg)
-            } finally {
-                running.set(false)
             }
         }
     }
@@ -296,30 +294,7 @@ class MediaStoreIndexer(
         lastGen: Long?,
         presentUris: MutableList<String>,
     ): ScanResult {
-        val projection = buildList {
-            add(MediaStore.Audio.Media._ID)
-            add(MediaStore.Audio.Media.DISPLAY_NAME)
-            add(MediaStore.Audio.Media.TITLE)
-            add(MediaStore.Audio.Media.MIME_TYPE)
-            add(MediaStore.Audio.Media.SIZE)
-            add(MediaStore.Audio.Media.DURATION)
-            add(MediaStore.Audio.Media.ARTIST)
-            add(MediaStore.Audio.Media.ALBUM)
-            add(MediaStore.Audio.Media.ALBUM_ID)
-            add(MediaStore.Audio.Media.YEAR)
-            add(MediaStore.Audio.Media.TRACK)
-            add(MediaStore.Audio.Media.DATE_ADDED)
-            add(MediaStore.Audio.Media.DATE_MODIFIED)
-            add(MediaStore.Audio.Media.BUCKET_ID)
-            add(MediaStore.Audio.Media.BUCKET_DISPLAY_NAME)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                add(MediaStore.Audio.Media.RELATIVE_PATH)
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                add(MediaStore.Audio.Media.GENRE)
-                add(MediaStore.Audio.Media.GENERATION_MODIFIED)
-            }
-        }.toTypedArray()
+        val projection = audioProjection(Build.VERSION.SDK_INT)
 
         val uri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         var maxGen = lastGen ?: 0L
@@ -353,6 +328,8 @@ class MediaStoreIndexer(
             } else {
                 -1
             }
+            @Suppress("DEPRECATION")
+            val dataIdx = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
             val genreIdx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 cursor.getColumnIndex(MediaStore.Audio.Media.GENRE)
             } else {
@@ -384,9 +361,10 @@ class MediaStoreIndexer(
                 val albumRaw = cursor.safeString(albumIdx)
                 val album = albumRaw?.takeIf { it.isNotBlank() && it != "<unknown>" }
                 val albumId = cursor.safeNullableLong(albumIdIdx)
-                val bucketName = cursor.safeString(bucketNameIdx) ?: "Music"
+                val legacyFolder = cursor.safeString(dataIdx)?.let(::legacyAudioFolder)
+                val bucketName = cursor.safeString(bucketNameIdx) ?: legacyFolder?.name ?: "Music"
                 val relPath = cursor.safeString(relPathIdx) ?: bucketName
-                val bucketId = cursor.safeString(bucketIdIdx) ?: bucketName
+                val bucketId = cursor.safeString(bucketIdIdx) ?: legacyFolder?.bucketId ?: bucketName
 
                 batch.add(
                     mapOf(
@@ -557,6 +535,12 @@ class MediaStoreIndexer(
             ),
         )
         if (notifyProgress) onProgressNotify(scanned, total, label)
+    }
+
+    /** Accepts new scans before announcing the end, so an immediate rescan is never dropped. */
+    private fun finish(payload: Map<String, Any?>) {
+        running.set(false)
+        emit(payload)
     }
 
     private fun emit(payload: Map<String, Any?>) {

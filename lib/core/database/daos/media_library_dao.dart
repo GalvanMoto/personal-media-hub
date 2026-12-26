@@ -210,7 +210,10 @@ class MediaLibraryDao extends DatabaseAccessor<AppDatabase> with _$MediaLibraryD
   }
 
   /// Marks deleted files as missing and refreshes cached folder item counts.
-  Future<void> reconcileAfterScan({
+  ///
+  /// Returns the media types with files on the device that have no live row here,
+  /// e.g. files an incremental scan skipped because access was widened later.
+  Future<Set<MediaType>> reconcileAfterScan({
     required bool reconcileVideo,
     required bool reconcileAudio,
     required bool reconcileImages,
@@ -218,11 +221,16 @@ class MediaLibraryDao extends DatabaseAccessor<AppDatabase> with _$MediaLibraryD
     required Set<String> presentAudioUris,
     required Set<String> presentImageUris,
   }) async {
-    await transaction(() async {
+    return transaction(() async {
+      final unindexedTypes = <MediaType>{};
+
       Future<void> reconcileType(MediaType type, Set<String> present) async {
         final rows = await (select(mediaFiles)
               ..where((m) => m.mediaType.equals(type.storageKey) & m.isMissing.equals(false)))
             .get();
+        final indexedUris = rows.map((r) => r.contentUri).toSet();
+        if (!indexedUris.containsAll(present)) unindexedTypes.add(type);
+
         final missingIds = rows
             .where((r) => !present.contains(r.contentUri))
             .map((r) => r.id)
@@ -250,6 +258,8 @@ class MediaLibraryDao extends DatabaseAccessor<AppDatabase> with _$MediaLibraryD
         ),
         last_scanned_at_ms = ?
       ''', [DateTime.now().millisecondsSinceEpoch]);
+
+      return unindexedTypes;
     });
   }
 
