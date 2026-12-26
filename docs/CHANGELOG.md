@@ -4,6 +4,15 @@ All notable changes are recorded here (Keep a Changelog format).
 
 ## [Unreleased]
 
+### Phase 2 — Premium UI/UX and Complete Application Shell (2026-12-27)
+- Upgraded design system to **AMOLED Black (default)**, **Dark Charcoal**, and **Light** themes with complete ink/surface/semantic palette extensions (`AppSurfacePalette`), reduced-motion helper (`AppMotion.effective`), and 48dp touch targets.
+- Added full reusable component library (`MediaHubLogo`, `ArtworkSurface`, `PreviewModeBanner`, `AppBottomNavigation`, `AppHeader`, `MediaCard`, `VideoCard`, `AlbumCard`, `ArtistCard`, `SongTile`, `FolderTile`, `SearchField`, `AppFilterChip`, `SortBottomSheet`, `MediaActionSheet`, `SelectionToolbar`, `MiniPlayer`, `StorageIndicator`, `ConnectionStatusTile`, `LoadingSkeleton`).
+- Built clean repository contracts (`MediaRepository`, `VideoRepository`, `AudioRepository`, `PhotoRepository`, `PlaylistRepository`, `PlaybackRepository`, `CloudAccountRepository`) with honest empty production defaults and strictly isolated `lib/core/preview/` layout fixtures (never mixed with real media, never fakes Google/YouTube connections or storage telemetry).
+- Rebuilt app shell around 5 primary destinations (`Home`, `Videos`, `Music`, `Photos`, `Browse`) with Settings pushed from Home header, preserved tab scroll states (`PageStorageKey`), Android `PopScope` back-to-Home navigation, responsive `NavigationRail` on wide screens, and shared persistent `MiniPlayer` + `QueueBottomSheet` (UI-only session state).
+- Implemented complete screens: `HomeScreen`, `VideosScreen` (grid/list, sort, filter sheet, multi-select), `MusicScreen` (overview/songs/albums/artists/genres/playlists/favorites), `PhotosScreen` + `PhotoViewerScreen` (Hero + `InteractiveViewer` zoom/pan + info sheet), `BrowseScreen` (roots, breadcrumbs, sort, honest Phase 4 mutation badges), `GlobalSearchScreen` (categories + persisted recent searches), and full Settings Hub (`General`, `Video`, `Audio`, `Library`, `Cloud`, `Casting`, `Storage`, `Device Diagnostics`, `About`).
+- Extended `AppPreferences` & `DriftSettingsRepository` to persist real preferences (theme, default tab, animations, preview toggle, video/audio/library/casting defaults, recent searches) inside existing `app_settings` table (`schemaVersion = 1` unchanged).
+- Added comprehensive Phase 2 widget & repository tests (`test/phase2_ui_test.dart`, expanded `test/foundation_database_test.dart` and `test/theme_and_widgets_test.dart`).
+
 ### Phase 1 — Architecture, Environment & Project Foundation (2026-12-27)
 - Audited repo, git config, `gh` auth (`GalvanMoto`), and local macOS environment (~4.6 GiB free disk; Flutter not installed locally; Android-only remote CI workflow selected).
 - Created Android-only Flutter project (`pubspec.yaml`, `analysis_options.yaml`, `.gitignore`, `lib/{app,core,features,shared}`, `pigeons/device_diagnostics_api.dart`).

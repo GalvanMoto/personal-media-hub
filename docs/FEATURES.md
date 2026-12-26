@@ -12,17 +12,26 @@ Allowed statuses (per master spec):
 
 ---
 
-## 0. Phase 1 — Architecture & Project Foundation
+## 0. Phase 1 & Phase 2 — Foundation & Application Shell
 
 | Feature | Status | Target Phase | Notes |
 | :--- | :--- | :--- | :--- |
 | Android-only Flutter project + modular `android/native/` layout | Implemented | P1 | `pubspec.yaml`, `minSdk 26`, `targetSdk 36`, no iOS |
-| Dark Charcoal & True AMOLED Black design system tokens | Implemented | P1 | Colors, typography, spacing, motion, buttons, cards, empty/loading |
-| Responsive navigation foundation (`NavigationBar` / `NavigationRail`) | Implemented | P1 | GoRouter 18 stateful shell |
-| Drift SQLite foundation (11 UUID entities, WAL, FK, migrations) | Implemented | P1 | Theme persistence wired & unit-tested |
+| AMOLED Black (default), Dark Charcoal & Light theme system | Implemented | P2 | Fully token-driven across all widgets; persisted in Drift |
+| 19+ reusable design system components (`MiniPlayer`, `VideoCard`, etc.) | Implemented | P2 | Reduced-motion & 48dp touch-target aware |
+| 5-tab responsive navigation shell (`Home`/`Videos`/`Music`/`Photos`/`Browse`) | Implemented | P2 | GoRouter 18 stateful shell, `PopScope` back-to-Home, `PageStorageKey` |
+| Home Dashboard (real `StatFs` storage + real unlinked service status) | Implemented | P2 | Empty by default; isolated **UI Preview Data** toggle |
+| Video Library UI (grid/list, sort, filter sheet, multi-select) | Implemented | P2 | Preview data only; MediaStore + Media3 arrive in P3 |
+| Music Library UI + persistent `MiniPlayer` + `QueueBottomSheet` | Implemented | P2 | UI-only session state; `MediaLibraryService` arrives in P3 |
+| Photos Gallery UI + Hero `PhotoViewerScreen` (`InteractiveViewer`) | Implemented | P2 | Preview data only; EXIF + lossless optimizer arrive in P4 |
+| Browse File Manager UI (roots, breadcrumbs, sort, action sheets) | Implemented | P2 | Mutations honestly marked Phase 4 (no fake FS writes) |
+| Global Search UI (categories, suggestions, persisted recent searches) | Implemented | P2 | Wired to empty/preview repos; FTS5 indexing arrives in P3 |
+| Settings Hub (8 sections + real SQLite persistence + temp cache clear) | Implemented | P2 | Includes live Device Diagnostics & open-source licenses |
+| Repository contracts + isolated preview layer (`lib/core/preview/`) | Implemented | P2 | Strictly separated from production empty/Drift repos |
+| Drift SQLite foundation (11 UUID entities, WAL, FK, migrations) | Implemented | P1 | Unchanged `schemaVersion = 1`; expanded preferences & tests |
 | Live native Kotlin `DeviceDiagnosticsProvider` via Pigeon | Implemented | P1 | Reports model, ColorOS version, HDR, codecs, audio routes, storage, perms |
 | GitHub Actions Debug APK & Release Prep CI workflows | Implemented | P1 | `arm64-v8a` split + Pigeon + build_runner + analyze + test + 16 KB ELF check |
-| Physical Realme/OPPO device validation | Not Started | P1/P2 | Awaiting APK install on phone |
+| Physical Realme/OPPO device validation | Not Started | P2/P3 | Awaiting APK install on phone |
 
 ## A. Home Dashboard
 

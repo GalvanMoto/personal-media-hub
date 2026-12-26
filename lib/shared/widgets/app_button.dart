@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_theme.dart';
 
 enum AppButtonVariant { primary, tonal, outlined, destructive }
 
-/// Restrained, high-contrast button component aligned to the dark/AMOLED design system.
+/// Theme-aware high-contrast button aligned to AMOLED, Charcoal Dark, and Light palettes.
 class AppButton extends StatelessWidget {
   const AppButton({
     required this.label,
@@ -14,6 +13,7 @@ class AppButton extends StatelessWidget {
     this.icon,
     this.variant = AppButtonVariant.primary,
     this.isExpanded = false,
+    this.compact = false,
     super.key,
   });
 
@@ -22,6 +22,7 @@ class AppButton extends StatelessWidget {
   final IconData? icon;
   final AppButtonVariant variant;
   final bool isExpanded;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -29,39 +30,42 @@ class AppButton extends StatelessWidget {
 
     final (background, foreground, side) = switch (variant) {
       AppButtonVariant.primary => (
-          AppColors.primary,
-          const Color(0xFF0A0F1F),
+          surfaces.accent,
+          surfaces.onAccent,
           BorderSide.none,
         ),
       AppButtonVariant.tonal => (
-          AppColors.primaryContainer,
-          AppColors.textPrimary,
+          surfaces.accentContainer,
+          surfaces.textPrimary,
           BorderSide(color: surfaces.borderSubtle),
         ),
       AppButtonVariant.outlined => (
           Colors.transparent,
-          AppColors.textPrimary,
+          surfaces.textPrimary,
           BorderSide(color: surfaces.border),
         ),
       AppButtonVariant.destructive => (
-          AppColors.errorContainer,
-          AppColors.error,
-          BorderSide(color: AppColors.error.withValues(alpha: 0.35)),
+          surfaces.errorContainer,
+          surfaces.error,
+          BorderSide(color: surfaces.error.withValues(alpha: 0.35)),
         ),
     };
+
+    final effectiveForeground = onPressed == null ? surfaces.textDisabled : foreground;
 
     final child = Row(
       mainAxisSize: isExpanded ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         if (icon != null) ...[
-          Icon(icon, size: 18, color: onPressed == null ? AppColors.textDisabled : foreground),
+          Icon(icon, size: compact ? 16 : 18, color: effectiveForeground),
           const SizedBox(width: AppSpacing.xs),
         ],
         Flexible(
           child: Text(
             label,
             overflow: TextOverflow.ellipsis,
+            maxLines: 1,
           ),
         ),
       ],
@@ -76,16 +80,24 @@ class AppButton extends StatelessWidget {
       child: InkWell(
         onTap: onPressed,
         borderRadius: AppSpacing.borderRadiusMd,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: AppSpacing.sm,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: compact ? 38 : AppSpacing.minTouchTarget,
           ),
-          child: DefaultTextStyle.merge(
-            style: Theme.of(context).textTheme.labelLarge!.copyWith(
-                  color: onPressed == null ? AppColors.textDisabled : foreground,
-                ),
-            child: child,
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? AppSpacing.sm : AppSpacing.md,
+              vertical: compact ? AppSpacing.xs : AppSpacing.sm,
+            ),
+            child: Center(
+              widthFactor: isExpanded ? null : 1,
+              child: DefaultTextStyle.merge(
+                style: Theme.of(context).textTheme.labelLarge!.copyWith(
+                      color: effectiveForeground,
+                    ),
+                child: child,
+              ),
+            ),
           ),
         ),
       ),

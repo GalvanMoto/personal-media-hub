@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_theme.dart';
 
@@ -17,6 +16,7 @@ class AppLoadingIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final surfaces = context.surfaces;
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -24,9 +24,9 @@ class AppLoadingIndicator extends StatelessWidget {
           SizedBox(
             width: size,
             height: size,
-            child: const CircularProgressIndicator(
+            child: CircularProgressIndicator(
               strokeWidth: 2.2,
-              color: AppColors.primary,
+              color: surfaces.accent,
             ),
           ),
           if (label != null) ...[
@@ -43,7 +43,7 @@ class AppLoadingIndicator extends StatelessWidget {
   }
 }
 
-/// Static low-contrast skeleton placeholder block (avoids battery-wasting shimmer loops).
+/// Static low-contrast skeleton block (avoids battery-draining shimmer loops).
 class AppSkeletonBox extends StatelessWidget {
   const AppSkeletonBox({
     this.width = double.infinity,
@@ -64,6 +64,70 @@ class AppSkeletonBox extends StatelessWidget {
       decoration: BoxDecoration(
         color: context.surfaces.surfaceHigh,
         borderRadius: borderRadius,
+      ),
+    );
+  }
+}
+
+/// Reusable skeleton presets for library loading states.
+class LoadingSkeleton extends StatelessWidget {
+  const LoadingSkeleton({
+    this.itemCount = 4,
+    this.isGrid = false,
+    super.key,
+  });
+
+  final int itemCount;
+  final bool isGrid;
+
+  @override
+  Widget build(BuildContext context) {
+    if (isGrid) {
+      return GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        padding: AppSpacing.horizontalPadding,
+        itemCount: itemCount,
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          mainAxisSpacing: AppSpacing.sm,
+          crossAxisSpacing: AppSpacing.sm,
+          childAspectRatio: 1.05,
+        ),
+        itemBuilder: (_, _) => const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: AppSkeletonBox(height: double.infinity)),
+            SizedBox(height: AppSpacing.xs),
+            AppSkeletonBox(width: 120, height: 12),
+            SizedBox(height: 6),
+            AppSkeletonBox(width: 72, height: 10),
+          ],
+        ),
+      );
+    }
+
+    return ListView.separated(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      padding: AppSpacing.horizontalPadding,
+      itemCount: itemCount,
+      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
+      itemBuilder: (_, _) => const Row(
+        children: [
+          AppSkeletonBox(width: 52, height: 52),
+          SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AppSkeletonBox(width: 180, height: 13),
+                SizedBox(height: 8),
+                AppSkeletonBox(width: 110, height: 10),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

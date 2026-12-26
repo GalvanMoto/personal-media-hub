@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/constants/app_constants.dart';
@@ -11,17 +12,23 @@ class PersonalMediaHubApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final themePreset = ref.watch(themePresetProvider).maybeWhen(
-          data: (preset) => preset,
-          orElse: () => AppThemePreset.dark,
-        );
+    final themePreset = ref.watch(activeThemePresetProvider);
     final router = ref.watch(appRouterProvider);
+    final overlayBrightness = themePreset.isDark ? Brightness.light : Brightness.dark;
 
-    return MaterialApp.router(
-      title: AppConstants.appName,
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.build(themePreset),
-      routerConfig: router,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        systemNavigationBarColor: Colors.transparent,
+        statusBarIconBrightness: overlayBrightness,
+        systemNavigationBarIconBrightness: overlayBrightness,
+      ),
+      child: MaterialApp.router(
+        title: AppConstants.appName,
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.build(themePreset),
+        routerConfig: router,
+      ),
     );
   }
 }

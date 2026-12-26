@@ -3,10 +3,44 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/app_shell.dart';
-import '../../features/home/presentation/home_foundation_screen.dart';
-import '../../features/settings/presentation/foundation_settings_screen.dart';
-import '../../shared/widgets/app_empty_state.dart';
+import '../../features/audio/presentation/music_screen.dart';
+import '../../features/file_manager/presentation/browse_screen.dart';
+import '../../features/home/presentation/home_screen.dart';
+import '../../features/photos/presentation/photo_viewer_screen.dart';
+import '../../features/photos/presentation/photos_screen.dart';
+import '../../features/search/presentation/global_search_screen.dart';
+import '../../features/settings/presentation/settings_screen.dart';
+import '../../features/settings/presentation/settings_subscreens.dart';
+import '../../features/videos/presentation/videos_screen.dart';
+import '../../shared/models/media_models.dart';
+import '../theme/app_motion.dart';
 import 'app_routes.dart';
+
+CustomTransitionPage<T> _fadeSlidePage<T>({
+  required GoRouterState state,
+  required Widget child,
+}) {
+  return CustomTransitionPage<T>(
+    key: state.pageKey,
+    child: child,
+    transitionDuration: AppMotion.medium,
+    reverseTransitionDuration: AppMotion.fast,
+    transitionsBuilder: (context, animation, secondaryAnimation, pageChild) {
+      if (MediaQuery.disableAnimationsOf(context)) return pageChild;
+      final curved = CurvedAnimation(parent: animation, curve: AppMotion.standard);
+      return FadeTransition(
+        opacity: curved,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, 0.03),
+            end: Offset.zero,
+          ).animate(curved),
+          child: pageChild,
+        ),
+      );
+    },
+  );
+}
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   return GoRouter(
@@ -21,7 +55,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: AppRoutes.home,
-                builder: (context, state) => const HomeFoundationScreen(),
+                builder: (context, state) => const HomeScreen(),
               ),
             ],
           ),
@@ -29,13 +63,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: AppRoutes.videos,
-                builder: (context, state) => const AppEmptyState(
-                  icon: Icons.movie_outlined,
-                  title: 'Video Module Not Started',
-                  description:
-                      'Media3 playback, native SurfaceView HDR rendering, subtitles, '
-                      'and local video indexing are planned for Phase 3.',
-                ),
+                builder: (context, state) => const VideosScreen(),
               ),
             ],
           ),
@@ -43,13 +71,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: AppRoutes.audio,
-                builder: (context, state) => const AppEmptyState(
-                  icon: Icons.music_note_outlined,
-                  title: 'Audio Module Not Started',
-                  description:
-                      'Background playback via MediaLibraryService, playlists, '
-                      'lossless FLAC support, and queue controls are planned for Phase 3.',
-                ),
+                builder: (context, state) => const MusicScreen(),
               ),
             ],
           ),
@@ -57,13 +79,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: AppRoutes.photos,
-                builder: (context, state) => const AppEmptyState(
-                  icon: Icons.photo_library_outlined,
-                  title: 'Photos Module Not Started',
-                  description:
-                      'Gallery browsing, EXIF inspection, duplicate detection, '
-                      'and lossless optimization are planned for Phase 4.',
-                ),
+                builder: (context, state) => const PhotosScreen(),
               ),
             ],
           ),
@@ -71,25 +87,99 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: AppRoutes.browse,
-                builder: (context, state) => const AppEmptyState(
-                  icon: Icons.folder_outlined,
-                  title: 'Browse & Integrations Not Started',
-                  description:
-                      'SAF file manager (Phase 4), Google Drive & YouTube private-by-default '
-                      'uploads (Phase 5), and Cast/DLNA/Sharesheet (Phase 6) are not built yet.',
-                ),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: AppRoutes.settings,
-                builder: (context, state) => const FoundationSettingsScreen(),
+                builder: (context, state) => const BrowseScreen(),
               ),
             ],
           ),
         ],
+      ),
+      GoRoute(
+        path: AppRoutes.search,
+        pageBuilder: (context, state) => _fadeSlidePage<void>(
+          state: state,
+          child: const GlobalSearchScreen(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.photoViewer,
+        pageBuilder: (context, state) {
+          final extra = state.extra;
+          if (extra is PhotoEntry) {
+            return _fadeSlidePage<void>(
+              state: state,
+              child: PhotoViewerScreen(photo: extra),
+            );
+          }
+          return _fadeSlidePage<void>(
+            state: state,
+            child: const Scaffold(
+              body: Center(child: Text('No photo selected.')),
+            ),
+          );
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.settings,
+        pageBuilder: (context, state) => _fadeSlidePage<void>(
+          state: state,
+          child: const SettingsScreen(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.settingsVideo,
+        pageBuilder: (context, state) => _fadeSlidePage<void>(
+          state: state,
+          child: const VideoSettingsScreen(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.settingsAudio,
+        pageBuilder: (context, state) => _fadeSlidePage<void>(
+          state: state,
+          child: const AudioSettingsScreen(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.settingsLibrary,
+        pageBuilder: (context, state) => _fadeSlidePage<void>(
+          state: state,
+          child: const LibrarySettingsScreen(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.settingsCloud,
+        pageBuilder: (context, state) => _fadeSlidePage<void>(
+          state: state,
+          child: const CloudSettingsScreen(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.settingsCasting,
+        pageBuilder: (context, state) => _fadeSlidePage<void>(
+          state: state,
+          child: const CastingSettingsScreen(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.settingsStorage,
+        pageBuilder: (context, state) => _fadeSlidePage<void>(
+          state: state,
+          child: const StorageSettingsScreen(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.settingsDiagnostics,
+        pageBuilder: (context, state) => _fadeSlidePage<void>(
+          state: state,
+          child: const DeviceDiagnosticsScreen(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.settingsAbout,
+        pageBuilder: (context, state) => _fadeSlidePage<void>(
+          state: state,
+          child: const AboutSettingsScreen(),
+        ),
       ),
     ],
   );

@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-/// Consistent spacing, border-radius, and responsive layout tokens.
+/// Consistent spacing, restrained radii, touch targets, and responsive breakpoints.
 abstract final class AppSpacing {
   static const double xxs = 4;
   static const double xs = 8;
@@ -11,25 +11,34 @@ abstract final class AppSpacing {
   static const double xxl = 32;
   static const double xxxl = 48;
 
+  static const double minTouchTarget = 48;
+  static const double navBarHeight = 64;
+  static const double miniPlayerHeight = 64;
+
   static const EdgeInsets screenPadding = EdgeInsets.symmetric(
     horizontal: md,
-    vertical: md,
+    vertical: sm,
   );
+  static const EdgeInsets horizontalPadding = EdgeInsets.symmetric(horizontal: md);
   static const EdgeInsets cardPadding = EdgeInsets.all(md);
   static const EdgeInsets cardPaddingCompact = EdgeInsets.all(sm);
 
-  // Restrained, modern radii
+  // Restrained, modern radii (avoids overly bubbly pills everywhere)
+  static const double radiusXs = 6;
   static const double radiusSm = 8;
   static const double radiusMd = 12;
-  static const double radiusLg = 16;
-  static const double radiusXl = 20;
+  static const double radiusLg = 14;
+  static const double radiusXl = 18;
   static const double radiusPill = 999;
 
+  static const BorderRadius borderRadiusXs = BorderRadius.all(Radius.circular(radiusXs));
   static const BorderRadius borderRadiusSm = BorderRadius.all(Radius.circular(radiusSm));
   static const BorderRadius borderRadiusMd = BorderRadius.all(Radius.circular(radiusMd));
   static const BorderRadius borderRadiusLg = BorderRadius.all(Radius.circular(radiusLg));
   static const BorderRadius borderRadiusXl = BorderRadius.all(Radius.circular(radiusXl));
 
-  // Responsive breakpoint (switches bottom NavigationBar -> side NavigationRail)
+  // Responsive layout breakpoints
+  static const double compactWidthBreakpoint = 380;
   static const double expandedWidthBreakpoint = 720;
+  static const double wideContentMaxWidth = 1120;
 }

@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_theme.dart';
-import 'app_button.dart';
 
-/// Reusable empty, error, offline, and permission-denied presentation state.
+/// Theme-aware empty, error, offline, and permission-denied presentation view.
 class AppEmptyState extends StatelessWidget {
   const AppEmptyState({
     required this.icon,
@@ -13,7 +11,9 @@ class AppEmptyState extends StatelessWidget {
     required this.description,
     this.actionLabel,
     this.onAction,
-    this.accentColor = AppColors.primary,
+    this.secondaryLabel,
+    this.onSecondaryAction,
+    this.accentColor,
     super.key,
   });
 
@@ -22,12 +22,15 @@ class AppEmptyState extends StatelessWidget {
   final String description;
   final String? actionLabel;
   final VoidCallback? onAction;
-  final Color accentColor;
+  final String? secondaryLabel;
+  final VoidCallback? onSecondaryAction;
+  final Color? accentColor;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final surfaces = context.surfaces;
+    final effectiveAccent = accentColor ?? surfaces.accent;
 
     return Center(
       child: SingleChildScrollView(
@@ -38,14 +41,14 @@ class AppEmptyState extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                width: 60,
-                height: 60,
+                width: 56,
+                height: 56,
                 decoration: BoxDecoration(
                   color: surfaces.surfaceElevated,
-                  borderRadius: AppSpacing.borderRadiusXl,
+                  borderRadius: AppSpacing.borderRadiusLg,
                   border: Border.all(color: surfaces.borderSubtle),
                 ),
-                child: Icon(icon, size: 28, color: accentColor),
+                child: Icon(icon, size: 26, color: effectiveAccent),
               ),
               const SizedBox(height: AppSpacing.md),
               Text(
@@ -67,6 +70,15 @@ class AppEmptyState extends StatelessWidget {
                   variant: AppButtonVariant.tonal,
                 ),
               ],
+              if (secondaryLabel != null && onSecondaryAction != null) ...[
+                const SizedBox(height: AppSpacing.xs),
+                AppButton(
+                  label: secondaryLabel!,
+                  onPressed: onSecondaryAction,
+                  variant: AppButtonVariant.outlined,
+                  compact: true,
+                ),
+              ],
             ],
           ),
         ),
@@ -74,3 +86,6 @@ class AppEmptyState extends StatelessWidget {
     );
   }
 }
+
+/// Alias matching Phase 2 design-system naming.
+typedef EmptyState = AppEmptyState;

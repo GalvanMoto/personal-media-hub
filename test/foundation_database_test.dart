@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:personal_media_hub/core/constants/app_constants.dart';
 import 'package:personal_media_hub/core/database/app_database.dart';
 import 'package:personal_media_hub/core/database/converters.dart';
 import 'package:personal_media_hub/core/theme/app_theme.dart';
@@ -17,14 +18,35 @@ void main() {
     await db.close();
   });
 
-  test('settings repository persists and streams theme preset', () async {
+  test('settings repository defaults to AMOLED and persists theme presets', () async {
     final repo = DriftSettingsRepository(db.foundationDao);
 
-    expect(await repo.getThemePreset(), AppThemePreset.dark);
-
-    await repo.setThemePreset(AppThemePreset.amoled);
     expect(await repo.getThemePreset(), AppThemePreset.amoled);
-    expect(await repo.watchThemePreset().first, AppThemePreset.amoled);
+
+    await repo.setThemePreset(AppThemePreset.light);
+    expect(await repo.getThemePreset(), AppThemePreset.light);
+    expect(await repo.watchThemePreset().first, AppThemePreset.light);
+
+    await repo.setThemePreset(AppThemePreset.dark);
+    expect(await repo.getThemePreset(), AppThemePreset.dark);
+  });
+
+  test('settings repository persists preferences and deduplicates recent searches', () async {
+    final repo = DriftSettingsRepository(db.foundationDao);
+
+    await repo.updateSetting(AppConstants.settingVideoSpeed, 1.5);
+    await repo.updateSetting(AppConstants.settingAudioCrossfade, 4);
+    await repo.addRecentSearch('FLAC');
+    await repo.addRecentSearch('4K');
+    await repo.addRecentSearch('flac');
+
+    final prefs = await repo.loadPreferences();
+    expect(prefs.defaultVideoSpeed, 1.5);
+    expect(prefs.audioCrossfadeSeconds, 4);
+    expect(prefs.recentSearches, const <String>['flac', '4K']);
+
+    await repo.clearRecentSearches();
+    expect((await repo.loadPreferences()).recentSearches, isEmpty);
   });
 
   test('media tables enforce UUID keys, foreign keys, and safe YouTube privacy default', () async {

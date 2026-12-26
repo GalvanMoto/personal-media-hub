@@ -2,7 +2,7 @@
 
 Android-only personal media hub built with **Flutter (Dart)** and **native Android (Kotlin)** for local video/audio/photo playback, lossless image optimization, Google Drive image backup, private-by-default YouTube uploads, casting (Google Cast & DLNA/UPnP), Android Sharesheet sharing, and built-in file management.
 
-> **Current Stage:** Phase 1 — Architecture, Environment & Project Foundation (Working Flutter + Kotlin foundation, Drift DB schema, design system, Device Diagnostics, and GitHub Actions CI).
+> **Current Stage:** Phase 2 — Premium UI/UX & Complete Application Shell (Complete — pending CI APK verification & physical phone review; Media3 playback engine NOT started yet).
 > **Target Device:** Realme / OPPO Android smartphone (ColorOS / realme UI — exact model & Android version TBD).
 > **Android Target:** `minSdk 26` (Android 8.0) · `targetSdk 36` / `compileSdk 36` (Android 16) · **Android ONLY (no iOS, no emulator required).**
 
@@ -79,9 +79,10 @@ See [docs/CI_CD.md](docs/CI_CD.md) for wireless debugging, uninstall, memory pro
 
 ---
 
-## What Works Right Now (Phase 1 Foundation)
+## What Works Right Now (Phase 2 UI Shell + Phase 1 Foundation)
 - Android-only Flutter app compiling via remote Linux CI (`arm64-v8a` debug APK).
-- Custom dark-first & **true AMOLED black (`#000000`)** design system with responsive bottom bar / navigation rail.
-- **Drift SQLite** database (`schemaVersion = 1`, 11 UUID entities, WAL mode, foreign keys) persisting theme selection across restarts.
+- **Three complete themes:** **AMOLED Black (`#000000`, default)**, **Dark Charcoal**, and **Light** — persisted locally in Drift SQLite.
+- **5-destination responsive shell** (`Home`, `Videos`, `Music`, `Photos`, `Browse`) with `AppBottomNavigation` / `NavigationRail`, preserved scroll positions, Android back-to-Home behavior, and shared persistent **`MiniPlayer`**.
+- **Complete UI screens:** Home Dashboard, Video Library (grid/list, sort, filter sheet, multi-select), Music Library (songs/albums/artists/genres/playlists/favorites + Queue sheet), Photos (timeline/albums/folders + Hero `InteractiveViewer` photo viewer), Browse (roots/breadcrumbs/sort/actions), Global Search (categories + persisted recent searches), and full Settings hub (`General`, `Video`, `Audio`, `Library`, `Cloud`, `Casting`, `Storage`, `Device Diagnostics`, `About`).
+- **Honest data boundaries:** Local media libraries default to empty until Phase 3 MediaStore indexing; an isolated **UI Preview Data** toggle exists strictly for layout inspection (never mixed with real media). Connected services (Google Drive, YouTube, Casting) always display real unlinked status, and Storage Overview reads real Android `StatFs` telemetry.
 - **Real native Kotlin `DeviceDiagnosticsProvider`** over **Pigeon** reading actual device model, Android API, ColorOS version (where exposed), display resolution/refresh/HDR caps, hardware decoders, audio outputs, storage, and permission statuses.
-- Unimplemented feature tabs honestly display *Not Started* states — **no fake players, dummy libraries, or dead buttons.**

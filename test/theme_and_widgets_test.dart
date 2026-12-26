@@ -5,13 +5,16 @@ import 'package:personal_media_hub/core/theme/app_theme.dart';
 import 'package:personal_media_hub/shared/widgets/app_empty_state.dart';
 
 void main() {
-  test('AMOLED theme uses pure black scaffold background', () {
+  test('AMOLED theme uses pure black and Light theme uses bright daylight surface', () {
     final amoled = AppTheme.build(AppThemePreset.amoled);
     final dark = AppTheme.build(AppThemePreset.dark);
+    final light = AppTheme.build(AppThemePreset.light);
 
     expect(amoled.scaffoldBackgroundColor, AppColors.amoledBackground);
     expect(amoled.scaffoldBackgroundColor, const Color(0xFF000000));
     expect(dark.scaffoldBackgroundColor, AppColors.darkBackground);
+    expect(light.scaffoldBackgroundColor, AppColors.lightBackground);
+    expect(light.brightness, Brightness.light);
   });
 
   testWidgets('AppEmptyState renders title, description, and optional action', (tester) async {
@@ -19,7 +22,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.build(AppThemePreset.dark),
+        theme: AppTheme.build(AppThemePreset.amoled),
         home: Scaffold(
           body: AppEmptyState(
             icon: Icons.movie_outlined,
