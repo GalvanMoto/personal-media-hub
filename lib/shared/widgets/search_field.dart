@@ -73,7 +73,7 @@ class SearchField extends StatelessWidget {
               );
             },
           ),
-          if (trailing != null) trailing!,
+          ?trailing,
         ],
       ),
     );

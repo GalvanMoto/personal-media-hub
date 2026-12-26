@@ -70,7 +70,7 @@ class VideoCard extends StatelessWidget {
             child: _MediaPill(label: AppFormatters.formatDuration(video.duration)),
           ),
           if (showResumeBadge && video.hasResumeProgress)
-            Positioned(
+            const Positioned(
               bottom: 6,
               left: 6,
               child: _MediaPill(label: 'Resume', highlight: true),

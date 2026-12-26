@@ -55,7 +55,7 @@ class SectionHeader extends StatelessWidget {
               ],
             ),
           ),
-          if (trailing != null) trailing!,
+          ?trailing,
           if (trailing == null && actionLabel != null && onAction != null)
             InkWell(
               onTap: onAction,

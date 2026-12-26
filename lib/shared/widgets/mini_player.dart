@@ -41,7 +41,7 @@ class MiniPlayer extends StatelessWidget {
       duration: duration,
       transitionBuilder: (child, animation) => SizeTransition(
         sizeFactor: animation,
-        axisAlignment: 1,
+        alignment: AlignmentDirectional.bottomCenter,
         child: FadeTransition(opacity: animation, child: child),
       ),
       child: session.hasTrack

@@ -492,7 +492,7 @@ class _StorageSettingsScreenState extends ConsumerState<StorageSettingsScreen> {
                     children: [
                       _DiagRow('SQLite database', _dbBytes == null ? 'Unavailable' : AppFormatters.formatBytes(_dbBytes!)),
                       _DiagRow('Temporary cache', _tempBytes == null ? 'Unavailable' : AppFormatters.formatBytes(_tempBytes!)),
-                      _DiagRow('Thumbnail cache', 'Created in Phase 3'),
+                      const _DiagRow('Thumbnail cache', 'Created in Phase 3'),
                       const SizedBox(height: AppSpacing.md),
                       AppButton(
                         label: 'Clear Temporary Cache',

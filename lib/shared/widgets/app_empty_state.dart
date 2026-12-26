@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_theme.dart';
+import 'app_button.dart';
 
 /// Theme-aware empty, error, offline, and permission-denied presentation view.
 class AppEmptyState extends StatelessWidget {
