@@ -79,11 +79,10 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
-  # Runs beside the checks, so an APK can exist even when they fail: look at both.
-  build-debug-apk:
-    name: Kotlin tests & debug APK (arm64-v8a)
+  kotlin-tests:
+    name: Kotlin tests
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
 
     steps:
       - name: Checkout repository
@@ -127,6 +126,48 @@ jobs:
           echo "flutter.sdk=$FLUTTER_ROOT" > local.properties
           ./gradlew :native:storage:testDebugUnitTest
 
+  # Runs beside the checks, so an APK can exist even when they fail: look at both.
+  build-debug-apk:
+    name: Debug APK (arm64-v8a)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: gradle
+
+      # setup-java caches downloads; this keeps compiled output from the latest build.
+      - name: Restore Gradle build cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: gradle-build-
+
+      - name: Prepare Flutter project
+        uses: ./.github/actions/prepare
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+
+      - name: Bootstrap Gradle wrapper (keeps binary JAR out of Git)
+        run: |
+          if [ ! -f android/gradlew ]; then
+            flutter create --org dev.personal --project-name personal_media_hub --platforms=android /tmp/flutter_tpl
+            cp /tmp/flutter_tpl/android/gradlew android/gradlew
+            cp /tmp/flutter_tpl/android/gradlew.bat android/gradlew.bat
+            mkdir -p android/gradle/wrapper
+            cp -r /tmp/flutter_tpl/android/gradle/wrapper/* android/gradle/wrapper/
+            chmod +x android/gradlew
+            rm -rf /tmp/flutter_tpl
+          fi
+
       - name: Resolve version & build arm64-v8a debug APK
         id: build_apk
         run: |
@@ -147,7 +188,9 @@ jobs:
           echo "apk_path=${APK_DST}" >> "$GITHUB_OUTPUT"
           ls -lh "$APK_DST"
 
+      # Also after a failed build: what did compile is still worth reusing.
       - name: Save Gradle build cache
+        if: "!cancelled()"
         uses: actions/cache/save@v4
         with:
           path: ~/.gradle/caches/build-cache-1

@@ -12,7 +12,8 @@
 - **Gradle Wrapper Strategy:** Binary `gradle-wrapper.jar` is gitignored; CI bootstraps `gradlew` + `gradle/wrapper/*` from the exact pinned Flutter SDK template before building.
 - **Parallel jobs**, all starting with [`.github/actions/prepare`](../.github/actions/prepare/action.yml) (Flutter, packages, generated code):
   - **Checks, one machine per suite:** analysis and core tests, flow tests, layout tests, and pictures of the main screens uploaded as `screens-b<run_number>`.
-  - **Kotlin tests & debug APK:** Kotlin unit tests, `arm64-v8a` debug APK, ELF 16 KB alignment check, artifact `personal-media-hub-debug-arm64-b<run_number>` (14-day retention).
+  - **Kotlin tests.**
+  - **Debug APK:** `arm64-v8a` debug APK, ELF 16 KB alignment check, artifact `personal-media-hub-debug-arm64-b<run_number>` (14-day retention).
 - **An APK can exist when the checks failed.** Install one only after every job is green.
 - **Reused between runs:** Gradle downloads and compiled output (`org.gradle.caching`), and generated Pigeon/Drift/Freezed code while the files it is made from and the package versions are unchanged.
 

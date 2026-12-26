@@ -270,7 +270,9 @@ class MediaLibraryDao extends DatabaseAccessor<AppDatabase> with _$MediaLibraryD
       if (reconcileAudio) await reconcileType(MediaType.audio, presentAudioUris);
       if (reconcileImages) await reconcileType(MediaType.image, presentImageUris);
 
-      await customStatement('''
+      // Not customStatement: that would leave open pages showing the old counts.
+      await customUpdate(
+        '''
         UPDATE media_folders
         SET item_count = (
           SELECT COUNT(*)
@@ -278,7 +280,11 @@ class MediaLibraryDao extends DatabaseAccessor<AppDatabase> with _$MediaLibraryD
           WHERE media_files.folder_id = media_folders.id AND media_files.is_missing = 0
         ),
         last_scanned_at_ms = ?
-      ''', [DateTime.now().millisecondsSinceEpoch]);
+        ''',
+        variables: [Variable.withInt(DateTime.now().millisecondsSinceEpoch)],
+        updates: {mediaFolders},
+        updateKind: UpdateKind.update,
+      );
 
       return unindexedTypes;
     });

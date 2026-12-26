@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:personal_media_hub/core/theme/app_colors.dart';
 import 'package:personal_media_hub/core/theme/app_theme.dart';
 import 'package:personal_media_hub/shared/widgets/app_empty_state.dart';
+import 'package:personal_media_hub/shared/widgets/app_group.dart';
 
 void main() {
   test('AMOLED, Dark, and Light themes apply expected surfaces and accent colors', () {
@@ -44,6 +45,21 @@ void main() {
     // A chosen accent wins over the wallpaper.
     final teal = build(Brightness.dark, accent: AppAccentColor.teal);
     expect(teal.colorScheme.primary, AppAccentColor.teal.darkColor);
+  });
+
+  testWidgets('a row keeps its value and arrow at the right edge', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.build(AppThemePreset.amoled),
+        home: Scaffold(
+          body: AppRow(title: 'Start on', value: 'Home', showChevron: true, onTap: () {}),
+        ),
+      ),
+    );
+    final row = tester.getRect(find.byType(AppRow));
+    final arrow = tester.getRect(find.byIcon(Icons.chevron_right_rounded));
+    expect(row.right - arrow.right, 16);
+    expect(arrow.left - tester.getRect(find.text('Home')).right, lessThan(8));
   });
 
   testWidgets('AppEmptyState renders title, description, and optional action', (tester) async {

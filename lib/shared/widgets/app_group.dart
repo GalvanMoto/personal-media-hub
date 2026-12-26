@@ -152,7 +152,7 @@ class AppRow extends StatelessWidget {
                   ),
                   if (end != null) ...[
                     const SizedBox(width: AppSpacing.sm),
-                    Flexible(
+                    Expanded(
                       flex: 2,
                       child: Text(
                         end,

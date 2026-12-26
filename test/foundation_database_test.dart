@@ -196,11 +196,33 @@ void main() {
   });
 
   group('library filters', () {
-    Future<void> seed() => db.mediaLibraryDao.upsertMediaBatch([
-          _song(1, genre: 'Jazz', artist: 'Ana', album: 'Blue'),
-          _song(2, genre: 'Jazz', artist: '  ', album: null, folder: 'WhatsApp'),
-          _song(3, genre: 'Rock', artist: 'Ana', album: 'Red'),
-        ]);
+    Future<void> finishScan() => db.mediaLibraryDao.reconcileAfterScan(
+          reconcileVideo: false,
+          reconcileAudio: false,
+          reconcileImages: false,
+          presentVideoUris: const {},
+          presentAudioUris: const {},
+          presentImageUris: const {},
+        );
+
+    Future<void> seed() async {
+      await db.mediaLibraryDao.upsertMediaBatch([
+        _song(1, genre: 'Jazz', artist: 'Ana', album: 'Blue'),
+        _song(2, genre: 'Jazz', artist: '  ', album: null, folder: 'WhatsApp'),
+        _song(3, genre: 'Rock', artist: 'Ana', album: 'Red'),
+      ]);
+      await finishScan();
+    }
+
+    test('an open page sees folder counts change when a scan ends', () async {
+      final counts = <int>[];
+      final sub = db.mediaLibraryDao.watchStorageTotals().listen((t) => counts.add(t.folderCount));
+      await pumpEventQueue();
+      await seed();
+      await pumpEventQueue();
+      await sub.cancel();
+      expect(counts.last, 2);
+    });
 
     Future<List<String>> songs({
       String? genre,

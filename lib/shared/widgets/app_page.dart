@@ -222,11 +222,26 @@ class AdaptiveColumns extends StatelessWidget {
 class PageMessage extends StatelessWidget {
   const PageMessage({required this.child, super.key});
 
+  static const double _maxWidth = 408;
+
   final Widget child;
 
   @override
-  Widget build(BuildContext context) =>
-      SliverFillRemaining(hasScrollBody: false, child: Center(child: child));
+  Widget build(BuildContext context) => SliverLayoutBuilder(
+        // Narrowed with padding, because the height is measured before a maximum width
+        // applies and wrapped text would then need more room than it was given.
+        builder: (context, constraints) => SliverFillRemaining(
+          hasScrollBody: false,
+          child: Center(
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: math.max(0, (constraints.crossAxisExtent - _maxWidth) / 2),
+              ),
+              child: child,
+            ),
+          ),
+        ),
+      );
 }
 
 class _TitleBarDelegate extends SliverPersistentHeaderDelegate {
