@@ -64,9 +64,25 @@ void main() {
     await tester.pumpWidget(_buildTestApp(db));
     await tester.pumpAndSettle();
 
-    // Home dashboard
+    // Home dashboard (above the fold + scrolled sections)
     expect(find.text('Local Library Not Indexed Yet'), findsOneWidget);
+    final homeScrollable = find.descendant(
+      of: find.byKey(const PageStorageKey<String>('home-scroll')),
+      matching: find.byWidgetPredicate(
+        (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+      ),
+    );
+    await tester.scrollUntilVisible(
+      find.text('Connected Services'),
+      250,
+      scrollable: homeScrollable,
+    );
     expect(find.text('Connected Services'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Storage Overview'),
+      250,
+      scrollable: homeScrollable,
+    );
     expect(find.text('Storage Overview'), findsOneWidget);
     expect(find.text('128.0 GB used'), findsOneWidget);
 
@@ -167,6 +183,17 @@ void main() {
 
     expect(find.text('UI Preview Data active — not real indexed files.'), findsOneWidget);
     expect(find.text('Coastal Highway 4K Test Clip'), findsOneWidget);
+    final previewHomeScrollable = find.descendant(
+      of: find.byKey(const PageStorageKey<String>('home-scroll')),
+      matching: find.byWidgetPredicate(
+        (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+      ),
+    );
+    await tester.scrollUntilVisible(
+      find.text('Storage Overview'),
+      250,
+      scrollable: previewHomeScrollable,
+    );
     expect(find.text('Not connected'), findsNWidgets(2));
   });
 }
