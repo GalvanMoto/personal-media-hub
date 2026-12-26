@@ -1,7 +1,6 @@
 import '../../shared/models/device_diagnostics.dart';
 import 'generated/device_diagnostics_api.g.dart';
 
-/// Repository interface wrapping the Pigeon native Android diagnostics bridge.
 abstract interface class DeviceDiagnosticsService {
   Future<DeviceDiagnostics> fetchDiagnostics();
 }
@@ -24,6 +23,7 @@ class PigeonDeviceDiagnosticsService implements DeviceDiagnosticsService {
       apiLevel: dto.apiLevel,
       securityPatch: dto.securityPatch,
       colorOsVersion: dto.colorOsVersion,
+      isOplusFamily: dto.isOplusFamily,
       supportedAbis: dto.supportedAbis,
       displayWidthPx: dto.displayWidthPx,
       displayHeightPx: dto.displayHeightPx,
@@ -34,6 +34,10 @@ class PigeonDeviceDiagnosticsService implements DeviceDiagnosticsService {
       audioOutputs: dto.audioOutputs,
       storageTotalBytes: dto.storageTotalBytes,
       storageAvailableBytes: dto.storageAvailableBytes,
+      isIgnoringBatteryOptimizations: dto.isIgnoringBatteryOptimizations,
+      notificationsEnabled: dto.notificationsEnabled,
+      isNetworkConnected: dto.isNetworkConnected,
+      isWifiConnected: dto.isWifiConnected,
       permissionStatuses: dto.permissionStatuses,
     );
   }

@@ -21,6 +21,7 @@ class DeviceDiagnosticsDto {
     required this.apiLevel,
     required this.securityPatch,
     this.colorOsVersion,
+    required this.isOplusFamily,
     required this.supportedAbis,
     required this.displayWidthPx,
     required this.displayHeightPx,
@@ -31,6 +32,10 @@ class DeviceDiagnosticsDto {
     required this.audioOutputs,
     required this.storageTotalBytes,
     required this.storageAvailableBytes,
+    required this.isIgnoringBatteryOptimizations,
+    required this.notificationsEnabled,
+    required this.isNetworkConnected,
+    required this.isWifiConnected,
     required this.permissionStatuses,
   });
 
@@ -42,6 +47,7 @@ class DeviceDiagnosticsDto {
   int apiLevel;
   String securityPatch;
   String? colorOsVersion;
+  bool isOplusFamily;
   List<String> supportedAbis;
   int displayWidthPx;
   int displayHeightPx;
@@ -52,6 +58,10 @@ class DeviceDiagnosticsDto {
   List<String> audioOutputs;
   int storageTotalBytes;
   int storageAvailableBytes;
+  bool isIgnoringBatteryOptimizations;
+  bool notificationsEnabled;
+  bool isNetworkConnected;
+  bool isWifiConnected;
   Map<String, bool> permissionStatuses;
 }
 

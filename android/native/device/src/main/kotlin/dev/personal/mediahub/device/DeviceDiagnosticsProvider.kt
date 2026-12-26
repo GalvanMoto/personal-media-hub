@@ -7,16 +7,20 @@ import android.hardware.display.DisplayManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaCodecList
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Environment
+import android.os.PowerManager
 import android.os.StatFs
 import android.view.Display
 import android.view.WindowManager
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 
 /**
- * Immutable snapshot of real hardware, OS, display HDR, codec, audio, storage,
- * and runtime permission capabilities reported directly by Android APIs.
+ * Immutable snapshot of real hardware, OS, ColorOS, display HDR, codec, audio,
+ * storage, battery optimization, notifications, connectivity, and permission state.
  */
 data class DeviceSnapshot(
     val manufacturer: String,
@@ -27,6 +31,7 @@ data class DeviceSnapshot(
     val apiLevel: Int,
     val securityPatch: String,
     val colorOsVersion: String?,
+    val isOplusFamily: Boolean,
     val supportedAbis: List<String>,
     val displayWidthPx: Int,
     val displayHeightPx: Int,
@@ -37,12 +42,15 @@ data class DeviceSnapshot(
     val audioOutputs: List<String>,
     val storageTotalBytes: Long,
     val storageAvailableBytes: Long,
+    val isIgnoringBatteryOptimizations: Boolean,
+    val notificationsEnabled: Boolean,
+    val isNetworkConnected: Boolean,
+    val isWifiConnected: Boolean,
     val permissionStatuses: Map<String, Boolean>,
 )
 
 /**
  * Queries actual device capabilities at runtime rather than assuming OEM defaults.
- * Zero dependency on Flutter or Pigeon so it remains independently unit-testable.
  */
 class DeviceDiagnosticsProvider(private val context: Context) {
 
@@ -51,6 +59,13 @@ class DeviceDiagnosticsProvider(private val context: Context) {
         val displayMode = display?.mode
         val (videoDecoders, audioDecoders) = inspectHardwareDecoders()
         val (totalBytes, availableBytes) = inspectInternalStorage()
+        val (connected, wifi) = inspectNetwork()
+        val colorOsVersion = readColorOsVersion()
+        val makerLower = Build.MANUFACTURER.lowercase()
+        val isOplusFamily = colorOsVersion != null ||
+            makerLower.contains("oppo") ||
+            makerLower.contains("realme") ||
+            makerLower.contains("oneplus")
 
         return DeviceSnapshot(
             manufacturer = Build.MANUFACTURER,
@@ -60,7 +75,8 @@ class DeviceDiagnosticsProvider(private val context: Context) {
             androidVersion = Build.VERSION.RELEASE,
             apiLevel = Build.VERSION.SDK_INT,
             securityPatch = Build.VERSION.SECURITY_PATCH,
-            colorOsVersion = readColorOsVersion(),
+            colorOsVersion = colorOsVersion,
+            isOplusFamily = isOplusFamily,
             supportedAbis = Build.SUPPORTED_ABIS.toList(),
             displayWidthPx = displayMode?.physicalWidth ?: 0,
             displayHeightPx = displayMode?.physicalHeight ?: 0,
@@ -71,6 +87,10 @@ class DeviceDiagnosticsProvider(private val context: Context) {
             audioOutputs = inspectAudioOutputs(),
             storageTotalBytes = totalBytes,
             storageAvailableBytes = availableBytes,
+            isIgnoringBatteryOptimizations = inspectBatteryOptimization(),
+            notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled(),
+            isNetworkConnected = connected,
+            isWifiConnected = wifi,
             permissionStatuses = inspectPermissions(),
         )
     }
@@ -171,6 +191,22 @@ class DeviceDiagnosticsProvider(private val context: Context) {
         }.getOrElse { 0L to 0L }
     }
 
+    private fun inspectBatteryOptimization(): Boolean {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
+        return pm.isIgnoringBatteryOptimizations(context.packageName)
+    }
+
+    private fun inspectNetwork(): Pair<Boolean, Boolean> {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return false to false
+        val network = cm.activeNetwork ?: return false to false
+        val caps = cm.getNetworkCapabilities(network) ?: return false to false
+        val connected = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        val wifi = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+        return connected to wifi
+    }
+
     private fun inspectPermissions(): Map<String, Boolean> {
         val statuses = linkedMapOf<String, Boolean>()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -178,6 +214,7 @@ class DeviceDiagnosticsProvider(private val context: Context) {
             statuses["READ_MEDIA_AUDIO"] = isGranted(Manifest.permission.READ_MEDIA_AUDIO)
             statuses["READ_MEDIA_IMAGES"] = isGranted(Manifest.permission.READ_MEDIA_IMAGES)
             statuses["POST_NOTIFICATIONS"] = isGranted(Manifest.permission.POST_NOTIFICATIONS)
+            statuses["NEARBY_WIFI_DEVICES"] = isGranted(Manifest.permission.NEARBY_WIFI_DEVICES)
         } else {
             statuses["READ_EXTERNAL_STORAGE"] =
                 isGranted(Manifest.permission.READ_EXTERNAL_STORAGE)
@@ -186,16 +223,15 @@ class DeviceDiagnosticsProvider(private val context: Context) {
             statuses["READ_MEDIA_VISUAL_USER_SELECTED"] =
                 isGranted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            statuses["BLUETOOTH_CONNECT"] = isGranted(Manifest.permission.BLUETOOTH_CONNECT)
+        }
         return statuses
     }
 
     private fun isGranted(permission: String): Boolean =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
-    /**
-     * Reads OPPO/Realme ColorOS/realmeUI version using standard system property reflection.
-     * Returns null safely when unavailable or restricted on non-ColorOS devices.
-     */
     private fun readColorOsVersion(): String? {
         val candidates = listOf(
             "ro.build.version.oplusrom",

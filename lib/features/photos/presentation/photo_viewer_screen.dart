@@ -1,94 +1,84 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+import 'dart:io';
 
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/database/daos/media_library_dao.dart';
+import '../../../core/di/providers.dart';
+import '../../../core/platform/generated/system_api.g.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/utilities/formatters.dart';
-import '../../../shared/models/media_models.dart';
-import '../../../shared/widgets/media_hub_logo.dart';
-import '../../../shared/widgets/sort_bottom_sheet.dart';
+import '../../../shared/widgets/app_loading.dart';
 
-/// Full-screen photo viewer shell with Hero transition, pinch-to-zoom / pan
-/// via [InteractiveViewer], toggleable chrome, and metadata info sheet.
-class PhotoViewerScreen extends StatefulWidget {
-  const PhotoViewerScreen({
-    required this.photo,
-    super.key,
-  });
+/// Full-screen real photo viewer reading a safely downsampled native preview
+/// from Android `content://` URIs, with pinch-to-zoom/pan, real EXIF inspection,
+/// Drift favorites persistence, and Android Sharesheet.
+class PhotoViewerScreen extends ConsumerStatefulWidget {
+  const PhotoViewerScreen({required this.item, super.key});
 
-  final PhotoEntry photo;
+  final IndexedMediaItem item;
 
   @override
-  State<PhotoViewerScreen> createState() => _PhotoViewerScreenState();
+  ConsumerState<PhotoViewerScreen> createState() => _PhotoViewerScreenState();
 }
 
-class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
+class _PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> {
   bool _chromeVisible = true;
   late bool _isFavorite;
+  String? _previewPath;
+  bool _loading = true;
 
   @override
   void initState() {
     super.initState();
-    _isFavorite = widget.photo.isFavorite;
+    _isFavorite = widget.item.isFavorite;
+    unawaited(_loadPreview());
   }
 
-  void _showNote(String text) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text)));
+  Future<void> _loadPreview() async {
+    final path = await ref.read(systemPlatformServiceProvider).getImagePreviewPath(
+          contentUri: widget.item.file.contentUri,
+          maxEdgePx: 1920,
+        );
+    if (mounted) {
+      setState(() {
+        _previewPath = path;
+        _loading = false;
+      });
+    }
   }
 
-  void _showInfoSheet() {
-    final p = widget.photo;
-    showModalBottomSheet<void>(
+  Future<void> _showExifSheet() async {
+    final f = widget.item.file;
+    final exif = await ref.read(systemPlatformServiceProvider).readImageExif(f.contentUri);
+    if (exif != null) {
+      unawaited(
+        ref.read(mediaLibraryDaoProvider).saveImageExif(
+              mediaFileId: f.id,
+              cameraMake: exif.cameraMake,
+              cameraModel: exif.cameraModel,
+              takenAtMs: exif.takenAtMs,
+              iso: exif.iso,
+              aperture: exif.aperture,
+              shutterSpeed: exif.shutterSpeed,
+              focalLengthMm: exif.focalLengthMm,
+              colorSpace: exif.colorSpace,
+              gpsLatitude: exif.gpsLatitude,
+              gpsLongitude: exif.gpsLongitude,
+            ),
+      );
+    }
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
       context: context,
-      builder: (_) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(AppSpacing.md, 0, AppSpacing.md, AppSpacing.md),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(p.title, style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: AppSpacing.sm),
-              _MetaRow('Album', p.albumName),
-              _MetaRow('Folder', p.folderName),
-              _MetaRow('Format', p.format),
-              _MetaRow('Dimensions', '${p.widthPx} × ${p.heightPx} px'),
-              _MetaRow('File size', AppFormatters.formatBytes(p.sizeBytes)),
-              _MetaRow('EXIF', p.cameraLabel ?? 'Available after Phase 4 MediaStore/EXIF indexing'),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _showMoreActions() {
-    MediaActionSheet.show(
-      context,
-      title: widget.photo.title,
-      actions: [
-        MediaActionItem(
-          icon: Icons.info_outline_rounded,
-          label: 'Image information',
-          onTap: _showInfoSheet,
-        ),
-        const MediaActionItem(
-          icon: Icons.compress_rounded,
-          label: 'Lossless optimize',
-          trailingBadge: 'Phase 4',
-        ),
-        const MediaActionItem(
-          icon: Icons.add_to_drive_rounded,
-          label: 'Save to Google Drive',
-          trailingBadge: 'Phase 5',
-        ),
-      ],
+      builder: (_) => _ExifInfoSheet(item: widget.item, exif: exif),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final p = widget.photo;
+    final f = widget.item.file;
     return Scaffold(
       backgroundColor: Colors.black,
       body: GestureDetector(
@@ -98,20 +88,24 @@ class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
           children: [
             InteractiveViewer(
               minScale: 1.0,
-              maxScale: 4.0,
+              maxScale: 5.0,
               child: Center(
-                child: AspectRatio(
-                  aspectRatio: p.widthPx > 0 && p.heightPx > 0 ? p.widthPx / p.heightPx : 4 / 3,
-                  child: Hero(
-                    tag: 'photo-${p.id}',
-                    child: ArtworkSurface(
-                      tone: p.artwork,
-                      borderRadius: BorderRadius.zero,
-                      iconSize: 64,
-                      showPreviewTag: p.isPreview,
-                    ),
-                  ),
-                ),
+                child: _loading
+                    ? const AppLoadingIndicator(label: 'Loading image…')
+                    : _previewPath == null
+                        ? const Icon(Icons.broken_image_outlined, size: 64, color: Colors.white54)
+                        : Hero(
+                            tag: 'photo-${f.id}',
+                            child: Image.file(
+                              File(_previewPath!),
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, _, _) => const Icon(
+                                Icons.broken_image_outlined,
+                                size: 64,
+                                color: Colors.white54,
+                              ),
+                            ),
+                          ),
               ),
             ),
             if (_chromeVisible) ...[
@@ -119,10 +113,8 @@ class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
                 top: 0,
                 left: 0,
                 right: 0,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.62),
-                  ),
+                child: ColoredBox(
+                  color: Colors.black.withValues(alpha: 0.62),
                   child: SafeArea(
                     bottom: false,
                     child: Row(
@@ -134,25 +126,16 @@ class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
                         ),
                         Expanded(
                           child: Text(
-                            p.title,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 15,
-                            ),
+                            f.displayName,
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 15),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
                         IconButton(
-                          tooltip: 'Info',
+                          tooltip: 'Image & EXIF details',
                           icon: const Icon(Icons.info_outline_rounded, color: Colors.white),
-                          onPressed: _showInfoSheet,
-                        ),
-                        IconButton(
-                          tooltip: 'More options',
-                          icon: const Icon(Icons.more_vert_rounded, color: Colors.white),
-                          onPressed: _showMoreActions,
+                          onPressed: () => unawaited(_showExifSheet()),
                         ),
                       ],
                     ),
@@ -163,47 +146,46 @@ class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
                 bottom: 0,
                 left: 0,
                 right: 0,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.62),
-                  ),
+                child: ColoredBox(
+                  color: Colors.black.withValues(alpha: 0.62),
                   child: SafeArea(
                     top: false,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        children: [
-                          IconButton(
-                            tooltip: 'Favorite',
-                            icon: Icon(
-                              _isFavorite
-                                  ? Icons.favorite_rounded
-                                  : Icons.favorite_border_rounded,
-                              color: Colors.white,
-                            ),
-                            onPressed: () {
-                              setState(() => _isFavorite = !_isFavorite);
-                              _showNote(
-                                p.isPreview
-                                    ? 'Preview favorite toggled in UI state only.'
-                                    : 'Favorite state saved.',
-                              );
-                            },
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        IconButton(
+                          tooltip: 'Favorite',
+                          icon: Icon(
+                            _isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                            color: Colors.white,
                           ),
-                          IconButton(
-                            tooltip: 'Share',
-                            icon: const Icon(Icons.share_outlined, color: Colors.white),
-                            onPressed: () =>
-                                _showNote('Android Sharesheet integration arrives in Phase 6.'),
+                          onPressed: () async {
+                            final next = await ref.read(mediaLibraryDaoProvider).toggleFavorite(f.id);
+                            if (mounted) setState(() => _isFavorite = next);
+                          },
+                        ),
+                        IconButton(
+                          tooltip: 'Share',
+                          icon: const Icon(Icons.share_outlined, color: Colors.white),
+                          onPressed: () => unawaited(
+                            ref.read(systemPlatformServiceProvider).shareContentUris(
+                                  uris: [f.contentUri],
+                                  mimeType: f.mimeType,
+                                  title: f.displayName,
+                                ),
                           ),
-                          IconButton(
-                            tooltip: 'Details',
-                            icon: const Icon(Icons.tune_rounded, color: Colors.white),
-                            onPressed: _showInfoSheet,
+                        ),
+                        IconButton(
+                          tooltip: 'Open with',
+                          icon: const Icon(Icons.open_in_new_rounded, color: Colors.white),
+                          onPressed: () => unawaited(
+                            ref.read(systemPlatformServiceProvider).openWithSystem(
+                                  contentUri: f.contentUri,
+                                  mimeType: f.mimeType,
+                                ),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -216,22 +198,64 @@ class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
   }
 }
 
-class _MetaRow extends StatelessWidget {
-  const _MetaRow(this.label, this.value);
+class _ExifInfoSheet extends StatelessWidget {
+  const _ExifInfoSheet({required this.item, required this.exif});
 
+  final IndexedMediaItem item;
+  final ExifDataDto? exif;
+
+  @override
+  Widget build(BuildContext context) {
+    final f = item.file;
+    final tt = Theme.of(context).textTheme;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(AppSpacing.md, 0, AppSpacing.md, AppSpacing.md),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(f.displayName, style: tt.titleLarge),
+              const SizedBox(height: AppSpacing.sm),
+              _Row('Folder', item.relativePath ?? item.folderName),
+              _Row('MIME type', f.mimeType),
+              _Row('Dimensions', f.widthPx != null && f.heightPx != null ? '${f.widthPx} × ${f.heightPx} px' : 'Unknown'),
+              _Row('Size', AppFormatters.formatBytes(f.sizeBytes)),
+              if (exif?.cameraMake != null || exif?.cameraModel != null)
+                _Row('Camera', '${exif?.cameraMake ?? ''} ${exif?.cameraModel ?? ''}'.trim()),
+              if (exif?.aperture != null) _Row('Aperture', 'f/${exif!.aperture!.toStringAsFixed(1)}'),
+              if (exif?.shutterSpeed != null) _Row('Shutter', exif!.shutterSpeed!),
+              if (exif?.iso != null) _Row('ISO', '${exif!.iso}'),
+              if (exif?.focalLengthMm != null)
+                _Row('Focal length', '${exif!.focalLengthMm!.toStringAsFixed(1)} mm'),
+              if (exif?.colorSpace != null) _Row('Color space', exif!.colorSpace!),
+              if (exif?.gpsLatitude != null && exif?.gpsLongitude != null)
+                _Row('GPS', '${exif!.gpsLatitude!.toStringAsFixed(5)}, ${exif!.gpsLongitude!.toStringAsFixed(5)}'),
+              if (exif == null)
+                const _Row('EXIF', 'No EXIF tags accessible for this file.'),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Row extends StatelessWidget {
+  const _Row(this.label, this.value);
   final String label;
   final String value;
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(width: 96, child: Text(label, style: textTheme.bodySmall)),
-          Expanded(child: Text(value, style: textTheme.bodyMedium)),
+          SizedBox(width: 104, child: Text(label, style: Theme.of(context).textTheme.bodySmall)),
+          Expanded(child: Text(value, style: Theme.of(context).textTheme.bodyMedium)),
         ],
       ),
     );

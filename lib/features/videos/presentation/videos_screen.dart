@@ -2,22 +2,25 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../core/database/converters.dart';
+import '../../../core/database/daos/media_library_dao.dart';
 import '../../../core/di/providers.dart';
+import '../../../core/router/app_routes.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utilities/formatters.dart';
-import '../../../shared/models/media_models.dart';
+import '../../../shared/widgets/action_sheets.dart';
 import '../../../shared/widgets/app_bottom_navigation.dart';
 import '../../../shared/widgets/app_empty_state.dart';
 import '../../../shared/widgets/app_loading.dart';
-import '../../../shared/widgets/folder_tile.dart';
-import '../../../shared/widgets/media_hub_logo.dart';
+import '../../../shared/widgets/media_card.dart';
+import '../../../shared/widgets/real_thumbnail.dart';
 import '../../../shared/widgets/search_field.dart';
-import '../../../shared/widgets/sort_bottom_sheet.dart';
-import '../../../shared/widgets/video_card.dart';
 
-enum _VideoTab { all, recent, played, favorites, folders }
+enum _VideoTab { all, favorites, folders }
+enum _VideoSort { dateModified, dateAdded, name, duration, size }
 
 class VideosScreen extends ConsumerStatefulWidget {
   const VideosScreen({super.key});
@@ -30,12 +33,11 @@ class _VideosScreenState extends ConsumerState<VideosScreen> {
   final TextEditingController _searchController = TextEditingController();
   _VideoTab _tab = _VideoTab.all;
   bool _isListView = false;
-  SortConfig<VideoSortField> _sort = const SortConfig(
-    field: VideoSortField.dateAdded,
-    ascending: false,
-  );
-  VideoFilterConfig _filter = const VideoFilterConfig();
-  final Set<String> _selectedIds = <String>{};
+  _VideoSort _sort = _VideoSort.dateModified;
+  bool _ascending = false;
+  String? _selectedFolderId;
+  int _limit = 60;
+  final Set<String> _selectedUris = <String>{};
 
   @override
   void dispose() {
@@ -43,150 +45,119 @@ class _VideosScreenState extends ConsumerState<VideosScreen> {
     super.dispose();
   }
 
-  List<VideoEntry> _applyQuery(List<VideoEntry> source) {
-    final q = _searchController.text.trim().toLowerCase();
-    var list = source.where((v) {
-      if (_tab == _VideoTab.played && !v.hasResumeProgress) return false;
-      if (_tab == _VideoTab.favorites && !v.isFavorite) return false;
-      if (_filter.favoritesOnly && !v.isFavorite) return false;
-      if (_filter.fileTypes.isNotEmpty && !_filter.fileTypes.contains(v.extension)) {
-        return false;
-      }
-      if (_filter.resolutions.isNotEmpty &&
-          (v.resolution == null || !_filter.resolutions.contains(v.resolution))) {
-        return false;
-      }
-      if (_filter.folders.isNotEmpty && !_filter.folders.contains(v.folderName)) {
-        return false;
-      }
-      if (q.isNotEmpty) {
-        final match = v.title.toLowerCase().contains(q) ||
-            v.folderName.toLowerCase().contains(q) ||
-            v.extension.toLowerCase().contains(q);
-        if (!match) return false;
-      }
-      return true;
-    }).toList();
-
-    list.sort((a, b) {
-      final cmp = switch (_sort.field) {
-        VideoSortField.name => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
-        VideoSortField.dateAdded => a.dateAdded.compareTo(b.dateAdded),
-        VideoSortField.dateModified => a.dateModified.compareTo(b.dateModified),
-        VideoSortField.duration => a.duration.compareTo(b.duration),
-        VideoSortField.size => a.sizeBytes.compareTo(b.sizeBytes),
-      };
-      return _sort.ascending ? cmp : -cmp;
-    });
-
-    if (_tab == _VideoTab.recent && _sort.field == VideoSortField.dateAdded) {
-      list = list.reversed.take(10).toList();
-    }
-
-    return list;
-  }
-
-  void _toggleSelection(String id) {
+  void _toggleSelected(String uri) {
     setState(() {
-      if (_selectedIds.contains(id)) {
-        _selectedIds.remove(id);
-      } else {
-        _selectedIds.add(id);
-      }
+      if (!_selectedUris.remove(uri)) _selectedUris.add(uri);
     });
   }
 
-  void _showVideoActions(VideoEntry video) {
-    MediaActionSheet.show(
-      context,
-      title: video.title,
-      subtitle: '${video.folderName} · ${video.extension} · '
-          '${AppFormatters.formatDuration(video.duration)} · '
-          '${AppFormatters.formatBytes(video.sizeBytes)}',
-      actions: [
-        MediaActionItem(
-          icon: Icons.play_arrow_rounded,
-          label: 'Play with Media3',
-          trailingBadge: 'Phase 3',
-          onTap: () => _showNote('Media3 video playback engine starts in Phase 3.'),
+  Future<void> _requestVideoAccess() async {
+    final permKey = ref.read(permissionsProvider.notifier).byKey('media_video')?.status.name ==
+            'notApplicable'
+        ? 'legacy_storage'
+        : 'media_video';
+    await ref.read(permissionsProvider.notifier).request(permKey);
+    await ref.read(mediaSyncProvider.notifier).startFullScan();
+  }
+
+  Future<void> _deleteSelected(List<String> uris) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete videos?'),
+        content: Text(
+          'Android will display a system confirmation to permanently delete ${uris.length} item(s).',
         ),
-        const MediaActionItem(
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Continue')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final deleted = await ref.read(systemPlatformServiceProvider).deleteMediaUris(uris);
+    if (deleted) {
+      await ref.read(mediaLibraryDaoProvider).markContentUrisMissing(uris);
+      setState(_selectedUris.clear);
+      unawaited(ref.read(mediaSyncProvider.notifier).startIncrementalScan());
+    }
+  }
+
+  void _showItemActions(IndexedMediaItem item) {
+    final f = item.file;
+    RealActionSheet.show(
+      context,
+      title: f.title,
+      subtitle: '${item.folderName} · ${f.mimeType} · ${AppFormatters.formatBytes(f.sizeBytes)}',
+      actions: [
+        RealActionItem(
+          icon: Icons.open_in_new_rounded,
+          label: 'Open with system player',
+          onTap: () => unawaited(
+            ref.read(systemPlatformServiceProvider).openWithSystem(
+                  contentUri: f.contentUri,
+                  mimeType: f.mimeType,
+                ),
+          ),
+        ),
+        RealActionItem(
+          icon: item.isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+          label: item.isFavorite ? 'Remove from favorites' : 'Add to favorites',
+          onTap: () => unawaited(ref.read(mediaLibraryDaoProvider).toggleFavorite(f.id)),
+        ),
+        RealActionItem(
           icon: Icons.share_outlined,
           label: 'Share via Android Sharesheet',
-          trailingBadge: 'Phase 6',
-        ),
-        const MediaActionItem(
-          icon: Icons.cast_rounded,
-          label: 'Cast to TV / DLNA',
-          trailingBadge: 'Phase 6',
-        ),
-        const MediaActionItem(
-          icon: Icons.smart_display_outlined,
-          label: 'Upload to YouTube (Private)',
-          trailingBadge: 'Phase 5',
-        ),
-        MediaActionItem(
-          icon: Icons.info_outline_rounded,
-          label: 'File details',
-          onTap: () => _showNote(
-            '${video.title}\nResolution: ${video.resolution ?? 'Unknown'}'
-            '${video.hdrTag != null ? ' (${video.hdrTag})' : ''}\n'
-            'Size: ${AppFormatters.formatBytes(video.sizeBytes)}',
+          onTap: () => unawaited(
+            ref.read(systemPlatformServiceProvider).shareContentUris(
+                  uris: [f.contentUri],
+                  mimeType: f.mimeType,
+                  title: f.title,
+                ),
           ),
+        ),
+        RealActionItem(
+          icon: Icons.delete_outline_rounded,
+          label: 'Delete from device',
+          isDestructive: true,
+          onTap: () => unawaited(_deleteSelected([f.contentUri])),
         ),
       ],
     );
   }
 
-  void _showNote(String text) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text)));
-  }
-
-  Future<void> _openFilterSheet(List<VideoEntry> allVideos) async {
-    final availableTypes = allVideos.map((v) => v.extension).toSet().toList()..sort();
-    final availableRes = allVideos
-        .map((v) => v.resolution)
-        .whereType<String>()
-        .toSet()
-        .toList()
-      ..sort();
-    final availableFolders = allVideos.map((v) => v.folderName).toSet().toList()..sort();
-
-    final result = await showModalBottomSheet<VideoFilterConfig>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => _VideoFilterSheet(
-        initial: _filter,
-        fileTypes: availableTypes,
-        resolutions: availableRes,
-        folders: availableFolders,
-      ),
-    );
-    if (result != null && mounted) {
-      setState(() => _filter = result);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final surfaces = context.surfaces;
-    final animationsEnabled = ref.watch(animationsEnabledProvider);
-    final previewEnabled = ref.watch(previewDataEnabledProvider);
-    final videosAsync = ref.watch(videosListProvider);
-    final allFoldersAsync = ref.watch(allFoldersProvider);
-    final inSelectionMode = _selectedIds.isNotEmpty;
+    final perms = ref.watch(permissionsProvider).asData?.value;
+    final videoPerm = perms
+        ?.where((p) => (p.key == 'media_video' || p.key == 'legacy_storage') && p.status.name != 'notApplicable')
+        .firstOrNull;
+    final hasAccess = videoPerm != null &&
+        (videoPerm.status.name == 'granted' || videoPerm.status.name == 'limitedAccess');
+    final isLimited = videoPerm?.status.name == 'limitedAccess';
+
+    final stream = ref.watch(mediaLibraryDaoProvider).watchMediaPage(
+          mediaType: MediaType.video,
+          searchQuery: _searchController.text,
+          favoritesOnly: _tab == _VideoTab.favorites,
+          folderId: _selectedFolderId,
+          sortBy: _sort.name,
+          ascending: _ascending,
+          limit: _limit,
+        );
+    final foldersAsync = ref.watch(foldersByTypeProvider(MediaType.video));
+    final inSelection = _selectedUris.isNotEmpty;
 
     return Scaffold(
       body: Column(
         children: [
           AppHeader(
             title: 'Videos',
-            subtitle: previewEnabled ? 'Showing isolated UI preview data' : 'Local video library',
+            subtitle: isLimited ? 'Selected videos only (limited access)' : 'Real Android MediaStore library',
             actions: [
               IconButton(
-                tooltip: _isListView ? 'Switch to grid' : 'Switch to list',
+                tooltip: _isListView ? 'Grid view' : 'List view',
                 icon: Icon(
                   _isListView ? Icons.grid_view_rounded : Icons.view_list_rounded,
                   color: surfaces.textPrimary,
@@ -196,407 +167,360 @@ class _VideosScreenState extends ConsumerState<VideosScreen> {
               IconButton(
                 tooltip: 'Sort videos',
                 icon: Icon(Icons.sort_rounded, color: surfaces.textPrimary),
-                onPressed: () => SortBottomSheet.show<VideoSortField>(
+                onPressed: () => SortSheet.show<_VideoSort>(
                   context,
                   title: 'Sort videos',
-                  options: VideoSortField.values,
-                  labelBuilder: (field) => switch (field) {
-                    VideoSortField.name => 'Name',
-                    VideoSortField.dateAdded => 'Date added',
-                    VideoSortField.dateModified => 'Date modified',
-                    VideoSortField.duration => 'Duration',
-                    VideoSortField.size => 'Size',
+                  options: _VideoSort.values,
+                  labelBuilder: (s) => switch (s) {
+                    _VideoSort.dateModified => 'Date modified',
+                    _VideoSort.dateAdded => 'Date added',
+                    _VideoSort.name => 'Name',
+                    _VideoSort.duration => 'Duration',
+                    _VideoSort.size => 'Size',
                   },
-                  current: _sort,
-                  onApply: (updated) => setState(() => _sort = updated),
+                  selected: _sort,
+                  ascending: _ascending,
+                  onApply: (field, asc) => setState(() {
+                    _sort = field;
+                    _ascending = asc;
+                  }),
                 ),
               ),
             ],
           ),
-          if (previewEnabled)
-            PreviewModeBanner(
-              onDisable: () => unawaited(
-                ref.read(appPreferencesProvider.notifier).setPreviewDataEnabled(false),
+          if (!hasAccess)
+            Expanded(
+              child: AppEmptyState(
+                icon: Icons.video_library_outlined,
+                title: 'Video Permission Required',
+                description:
+                    'Allow video access to index real videos from MediaStore. No files are copied.',
+                actionLabel: videoPerm?.canRequestInApp == false
+                    ? 'Open App Settings'
+                    : 'Allow Video Access',
+                onAction: () => videoPerm?.canRequestInApp == false
+                    ? unawaited(ref.read(systemPlatformServiceProvider).openAppSettings())
+                    : unawaited(_requestVideoAccess()),
+                secondaryLabel: 'All Permissions',
+                onSecondaryAction: () => context.push(AppRoutes.settingsPermissions),
+              ),
+            )
+          else ...[
+            if (isLimited)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(AppSpacing.md, 0, AppSpacing.md, AppSpacing.xs),
+                child: MediaCard(
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 6),
+                  child: Row(
+                    children: [
+                      Icon(Icons.info_outline_rounded, size: 16, color: surfaces.warning),
+                      const SizedBox(width: AppSpacing.xs),
+                      const Expanded(child: Text('Showing only user-selected videos.')),
+                      TextButton(
+                        onPressed: () => unawaited(_requestVideoAccess()),
+                        child: const Text('Manage'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(AppSpacing.md, 0, AppSpacing.md, AppSpacing.xs),
+              child: SearchField(
+                controller: _searchController,
+                hintText: 'Search indexed videos…',
+                onChanged: (_) => setState(() {}),
               ),
             ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.md,
-              0,
-              AppSpacing.md,
-              AppSpacing.xs,
-            ),
-            child: SearchField(
-              controller: _searchController,
-              hintText: 'Search videos or folders…',
-              onChanged: (_) => setState(() {}),
-              trailing: videosAsync.maybeWhen(
-                data: (list) => IconButton(
-                  tooltip: 'Filter videos',
-                  icon: Badge(
-                    isLabelVisible: !_filter.isEmpty,
-                    label: Text('${_filter.activeCount}'),
-                    child: Icon(
-                      Icons.tune_rounded,
-                      size: 20,
-                      color: _filter.isEmpty ? surfaces.textSecondary : surfaces.accent,
-                    ),
-                  ),
-                  onPressed: () => unawaited(_openFilterSheet(list)),
-                ),
-                orElse: () => null,
-              ),
-            ),
-          ),
-          SizedBox(
-            height: 40,
-            child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-              scrollDirection: Axis.horizontal,
-              children: [
-                AppFilterChip(
-                  label: 'All',
-                  selected: _tab == _VideoTab.all,
-                  onSelected: () => setState(() => _tab = _VideoTab.all),
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                AppFilterChip(
-                  label: 'Recently Added',
-                  selected: _tab == _VideoTab.recent,
-                  onSelected: () => setState(() => _tab = _VideoTab.recent),
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                AppFilterChip(
-                  label: 'Recently Played',
-                  selected: _tab == _VideoTab.played,
-                  onSelected: () => setState(() => _tab = _VideoTab.played),
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                AppFilterChip(
-                  label: 'Favorites',
-                  icon: Icons.favorite_outline_rounded,
-                  selected: _tab == _VideoTab.favorites,
-                  onSelected: () => setState(() => _tab = _VideoTab.favorites),
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                AppFilterChip(
-                  label: 'Folders',
-                  icon: Icons.folder_outlined,
-                  selected: _tab == _VideoTab.folders,
-                  onSelected: () => setState(() => _tab = _VideoTab.folders),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          if (inSelectionMode)
-            SelectionToolbar(
-              selectedCount: _selectedIds.length,
-              onClear: () => setState(_selectedIds.clear),
-              onSelectAll: () {
-                final items = videosAsync.asData?.value ?? const <VideoEntry>[];
-                setState(() => _selectedIds.addAll(_applyQuery(items).map((v) => v.id)));
-              },
-              actions: [
-                IconButton(
-                  tooltip: 'Bulk actions arrive in Phase 3/6',
-                  icon: Icon(Icons.share_outlined, color: surfaces.textSecondary),
-                  onPressed: () => _showNote('Multi-share via Android Sharesheet arrives in Phase 6.'),
-                ),
-              ],
-            ),
-          Expanded(
-            child: _tab == _VideoTab.folders
-                ? allFoldersAsync.when(
-                    data: (folders) {
-                      final videoFolders = folders
-                          .where((f) => f.mediaType?.name == 'video')
-                          .toList(growable: false);
-                      if (videoFolders.isEmpty) {
-                        return AppEmptyState(
-                          icon: Icons.video_library_outlined,
-                          title: 'No Video Folders Indexed',
-                          description:
-                              'MediaStore folder discovery starts in Phase 3. '
-                              'Toggle UI Preview Data from Home to inspect the layout.',
-                          actionLabel: previewEnabled ? null : 'Preview UI Layout',
-                          onAction: previewEnabled
-                              ? null
-                              : () => unawaited(
-                                    ref
-                                        .read(appPreferencesProvider.notifier)
-                                        .setPreviewDataEnabled(true),
-                                  ),
-                        );
-                      }
-                      return ListView.separated(
-                        key: const PageStorageKey<String>('videos-folders'),
-                        padding: AppSpacing.screenPadding,
-                        itemCount: videoFolders.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.xxs),
-                        itemBuilder: (_, i) => FolderTile(
-                          folder: videoFolders[i],
-                          onTap: () => _showNote('Folder browsing opens indexed clips in Phase 3.'),
-                        ),
-                      );
-                    },
-                    loading: () => const LoadingSkeleton(itemCount: 4),
-                    error: (err, _) => AppEmptyState(
-                      icon: Icons.error_outline_rounded,
-                      title: 'Folder Error',
-                      description: '$err',
-                    ),
-                  )
-                : videosAsync.when(
-                    data: (allVideos) {
-                      if (allVideos.isEmpty) {
-                        return AppEmptyState(
-                          icon: Icons.movie_outlined,
-                          title: 'No Videos Indexed Yet',
-                          description:
-                              'Your local videos are not scanned yet. '
-                              'MediaStore indexing and Media3 SurfaceView playback arrive in Phase 3.',
-                          actionLabel: previewEnabled ? null : 'Preview UI Layout',
-                          onAction: previewEnabled
-                              ? null
-                              : () => unawaited(
-                                    ref
-                                        .read(appPreferencesProvider.notifier)
-                                        .setPreviewDataEnabled(true),
-                                  ),
-                        );
-                      }
-
-                      final filtered = _applyQuery(allVideos);
-                      if (filtered.isEmpty) {
-                        return AppEmptyState(
-                          icon: Icons.filter_list_off_rounded,
-                          title: 'No Matching Videos',
-                          description: 'Try clearing your search or active filters.',
-                          actionLabel: 'Reset filters',
-                          onAction: () => setState(() {
-                            _searchController.clear();
-                            _filter = const VideoFilterConfig();
-                            _tab = _VideoTab.all;
-                          }),
-                        );
-                      }
-
-                      if (_isListView) {
-                        return ListView.separated(
-                          key: const PageStorageKey<String>('videos-list'),
-                          padding: AppSpacing.screenPadding,
-                          itemCount: filtered.length,
-                          separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.xs),
-                          itemBuilder: (_, i) {
-                            final video = filtered[i];
-                            return VideoCard(
-                              video: video,
-                              isList: true,
-                              selectionMode: inSelectionMode,
-                              selected: _selectedIds.contains(video.id),
-                              animationsEnabled: animationsEnabled,
-                              onLongPress: () => _toggleSelection(video.id),
-                              onTap: () => inSelectionMode
-                                  ? _toggleSelection(video.id)
-                                  : _showVideoActions(video),
-                              onMoreTap: () => _showVideoActions(video),
-                            );
-                          },
-                        );
-                      }
-
-                      return LayoutBuilder(
-                        builder: (context, constraints) {
-                          final cols = constraints.maxWidth >= 900
-                              ? 4
-                              : (constraints.maxWidth >= 600 ? 3 : 2);
-                          return GridView.builder(
-                            key: const PageStorageKey<String>('videos-grid'),
-                            padding: AppSpacing.screenPadding,
-                            itemCount: filtered.length,
-                            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: cols,
-                              mainAxisSpacing: AppSpacing.sm,
-                              crossAxisSpacing: AppSpacing.sm,
-                              childAspectRatio: 1.02,
-                            ),
-                            itemBuilder: (_, i) {
-                              final video = filtered[i];
-                              return VideoCard(
-                                video: video,
-                                selectionMode: inSelectionMode,
-                                selected: _selectedIds.contains(video.id),
-                                animationsEnabled: animationsEnabled,
-                                onLongPress: () => _toggleSelection(video.id),
-                                onTap: () => inSelectionMode
-                                    ? _toggleSelection(video.id)
-                                    : _showVideoActions(video),
-                                onMoreTap: () => _showVideoActions(video),
-                              );
-                            },
-                          );
-                        },
-                      );
-                    },
-                    loading: () => Padding(
-                      padding: const EdgeInsets.only(top: AppSpacing.sm),
-                      child: LoadingSkeleton(isGrid: !_isListView, itemCount: 6),
-                    ),
-                    error: (err, _) => AppEmptyState(
-                      icon: Icons.error_outline_rounded,
-                      title: 'Unable to Load Videos',
-                      description: '$err',
-                    ),
-                  ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _VideoFilterSheet extends StatefulWidget {
-  const _VideoFilterSheet({
-    required this.initial,
-    required this.fileTypes,
-    required this.resolutions,
-    required this.folders,
-  });
-
-  final VideoFilterConfig initial;
-  final List<String> fileTypes;
-  final List<String> resolutions;
-  final List<String> folders;
-
-  @override
-  State<_VideoFilterSheet> createState() => _VideoFilterSheetState();
-}
-
-class _VideoFilterSheetState extends State<_VideoFilterSheet> {
-  late Set<String> _types;
-  late Set<String> _resolutions;
-  late Set<String> _folders;
-  late bool _favoritesOnly;
-
-  @override
-  void initState() {
-    super.initState();
-    _types = Set<String>.from(widget.initial.fileTypes);
-    _resolutions = Set<String>.from(widget.initial.resolutions);
-    _folders = Set<String>.from(widget.initial.folders);
-    _favoritesOnly = widget.initial.favoritesOnly;
-  }
-
-  void _toggle(Set<String> set, String value) {
-    setState(() {
-      if (!set.remove(value)) set.add(value);
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(AppSpacing.md, 0, AppSpacing.md, AppSpacing.md),
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
+            SizedBox(
+              height: 40,
+              child: ListView(
+                padding: AppSpacing.horizontalPadding,
+                scrollDirection: Axis.horizontal,
                 children: [
-                  Expanded(child: Text('Filter Videos', style: textTheme.titleLarge)),
-                  TextButton(
-                    onPressed: () => setState(() {
-                      _types.clear();
-                      _resolutions.clear();
-                      _folders.clear();
-                      _favoritesOnly = false;
+                  AppFilterChip(
+                    label: _selectedFolderId == null ? 'All Videos' : 'Clear Folder Filter',
+                    selected: _tab == _VideoTab.all,
+                    onSelected: () => setState(() {
+                      _tab = _VideoTab.all;
+                      _selectedFolderId = null;
                     }),
-                    child: const Text('Clear'),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  AppFilterChip(
+                    label: 'Favorites',
+                    icon: Icons.favorite_outline_rounded,
+                    selected: _tab == _VideoTab.favorites,
+                    onSelected: () => setState(() => _tab = _VideoTab.favorites),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  AppFilterChip(
+                    label: 'Folders',
+                    icon: Icons.folder_outlined,
+                    selected: _tab == _VideoTab.folders,
+                    onSelected: () => setState(() => _tab = _VideoTab.folders),
                   ),
                 ],
               ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Favorites only'),
-                value: _favoritesOnly,
-                onChanged: (v) => setState(() => _favoritesOnly = v),
-              ),
-              if (widget.fileTypes.isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.xs),
-                Text('File type', style: textTheme.titleSmall),
-                const SizedBox(height: AppSpacing.xs),
-                Wrap(
-                  spacing: AppSpacing.xs,
-                  runSpacing: AppSpacing.xs,
-                  children: widget.fileTypes
-                      .map(
-                        (t) => AppFilterChip(
-                          label: t,
-                          selected: _types.contains(t),
-                          onSelected: () => _toggle(_types, t),
-                        ),
-                      )
-                      .toList(growable: false),
-                ),
-              ],
-              if (widget.resolutions.isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.md),
-                Text('Resolution', style: textTheme.titleSmall),
-                const SizedBox(height: AppSpacing.xs),
-                Wrap(
-                  spacing: AppSpacing.xs,
-                  runSpacing: AppSpacing.xs,
-                  children: widget.resolutions
-                      .map(
-                        (r) => AppFilterChip(
-                          label: r,
-                          selected: _resolutions.contains(r),
-                          onSelected: () => _toggle(_resolutions, r),
-                        ),
-                      )
-                      .toList(growable: false),
-                ),
-              ],
-              if (widget.folders.isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.md),
-                Text('Folder', style: textTheme.titleSmall),
-                const SizedBox(height: AppSpacing.xs),
-                Wrap(
-                  spacing: AppSpacing.xs,
-                  runSpacing: AppSpacing.xs,
-                  children: widget.folders
-                      .map(
-                        (f) => AppFilterChip(
-                          label: f,
-                          selected: _folders.contains(f),
-                          onSelected: () => _toggle(_folders, f),
-                        ),
-                      )
-                      .toList(growable: false),
-                ),
-              ],
-              const SizedBox(height: AppSpacing.lg),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () => Navigator.of(context).pop(
-                    VideoFilterConfig(
-                      fileTypes: _types,
-                      resolutions: _resolutions,
-                      folders: _folders,
-                      favoritesOnly: _favoritesOnly,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            if (inSelection)
+              SelectionToolbar(
+                selectedCount: _selectedUris.length,
+                onClear: () => setState(_selectedUris.clear),
+                actions: [
+                  IconButton(
+                    tooltip: 'Share selected',
+                    icon: Icon(Icons.share_outlined, color: surfaces.textPrimary),
+                    onPressed: () => unawaited(
+                      ref.read(systemPlatformServiceProvider).shareContentUris(
+                            uris: _selectedUris.toList(growable: false),
+                            mimeType: 'video/*',
+                            title: 'Share videos',
+                          ),
                     ),
                   ),
-                  child: const Text('Apply Filters'),
-                ),
+                  IconButton(
+                    tooltip: 'Delete selected',
+                    icon: Icon(Icons.delete_outline_rounded, color: surfaces.error),
+                    onPressed: () => unawaited(_deleteSelected(_selectedUris.toList(growable: false))),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ),
+            Expanded(
+              child: _tab == _VideoTab.folders
+                  ? foldersAsync.when(
+                      data: (folders) {
+                        if (folders.isEmpty) {
+                          return const AppEmptyState(
+                            icon: Icons.folder_outlined,
+                            title: 'No Video Folders',
+                            description: 'Run a library scan from Home to index folders.',
+                          );
+                        }
+                        return ListView.separated(
+                          padding: AppSpacing.screenPadding,
+                          itemCount: folders.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 4),
+                          itemBuilder: (_, i) {
+                            final f = folders[i];
+                            return MediaCard(
+                              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
+                              onTap: () => setState(() {
+                                _selectedFolderId = f.id;
+                                _tab = _VideoTab.all;
+                              }),
+                              child: Row(
+                                children: [
+                                  Icon(Icons.video_library_outlined, color: surfaces.accent),
+                                  const SizedBox(width: AppSpacing.sm),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(f.displayName, style: Theme.of(context).textTheme.titleSmall!.copyWith(color: surfaces.textPrimary)),
+                                        Text('${f.itemCount} videos · ${f.relativePath ?? f.displayName}', style: Theme.of(context).textTheme.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+                                      ],
+                                    ),
+                                  ),
+                                  Icon(Icons.chevron_right_rounded, color: surfaces.textTertiary),
+                                ],
+                              ),
+                            );
+                          },
+                        );
+                      },
+                      loading: () => const LoadingSkeleton(itemCount: 4),
+                      error: (err, _) => AppEmptyState(
+                        icon: Icons.error_outline_rounded,
+                        title: 'Folder Error',
+                        description: '$err',
+                      ),
+                    )
+                  : StreamBuilder<List<IndexedMediaItem>>(
+                      stream: stream,
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
+                          return LoadingSkeleton(isGrid: !_isListView, itemCount: 6);
+                        }
+                        if (snapshot.hasError) {
+                          return AppEmptyState(
+                            icon: Icons.error_outline_rounded,
+                            title: 'Database Error',
+                            description: '${snapshot.error}',
+                          );
+                        }
+                        final items = snapshot.data ?? const <IndexedMediaItem>[];
+                        if (items.isEmpty) {
+                          return AppEmptyState(
+                            icon: Icons.movie_outlined,
+                            title: 'No Videos Found',
+                            description:
+                                'Scan your library to discover real video files from Android MediaStore.',
+                            actionLabel: 'Scan Library Now',
+                            onAction: () =>
+                                unawaited(ref.read(mediaSyncProvider.notifier).startFullScan()),
+                          );
+                        }
+
+                        if (_isListView) {
+                          return ListView.separated(
+                            key: const PageStorageKey<String>('videos-real-list'),
+                            padding: AppSpacing.screenPadding,
+                            itemCount: items.length + (items.length >= _limit ? 1 : 0),
+                            separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.xs),
+                            itemBuilder: (_, i) {
+                              if (i == items.length) {
+                                return TextButton(
+                                  onPressed: () => setState(() => _limit += 60),
+                                  child: const Text('Load more'),
+                                );
+                              }
+                              final item = items[i];
+                              final f = item.file;
+                              final selected = _selectedUris.contains(f.contentUri);
+                              return MediaCard(
+                                selected: selected,
+                                padding: const EdgeInsets.all(AppSpacing.xs),
+                                onLongPress: () => _toggleSelected(f.contentUri),
+                                onTap: () => inSelection
+                                    ? _toggleSelected(f.contentUri)
+                                    : _showItemActions(item),
+                                child: Row(
+                                  children: [
+                                    SizedBox(
+                                      width: 112,
+                                      height: 64,
+                                      child: RealThumbnail(
+                                        contentUri: f.contentUri,
+                                        mediaType: 'video',
+                                        borderRadius: AppSpacing.borderRadiusSm,
+                                        fallbackIcon: Icons.movie_outlined,
+                                      ),
+                                    ),
+                                    const SizedBox(width: AppSpacing.sm),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(f.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleSmall!.copyWith(color: surfaces.textPrimary)),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            '${item.folderName} · ${f.durationMs != null ? AppFormatters.formatDuration(Duration(milliseconds: f.durationMs!)) : '--'} · ${AppFormatters.formatBytes(f.sizeBytes)}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: Theme.of(context).textTheme.bodySmall,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (item.isFavorite)
+                                      Icon(Icons.favorite_rounded, size: 16, color: surfaces.secondary),
+                                  ],
+                                ),
+                              );
+                            },
+                          );
+                        }
+
+                        return LayoutBuilder(
+                          builder: (_, constraints) {
+                            final cols = constraints.maxWidth >= 900 ? 4 : (constraints.maxWidth >= 600 ? 3 : 2);
+                            return GridView.builder(
+                              key: const PageStorageKey<String>('videos-real-grid'),
+                              padding: AppSpacing.screenPadding,
+                              itemCount: items.length,
+                              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: cols,
+                                mainAxisSpacing: AppSpacing.sm,
+                                crossAxisSpacing: AppSpacing.sm,
+                                childAspectRatio: 0.98,
+                              ),
+                              itemBuilder: (_, i) {
+                                final item = items[i];
+                                final f = item.file;
+                                final selected = _selectedUris.contains(f.contentUri);
+                                final res = (f.widthPx != null && f.heightPx != null && f.heightPx! > 0)
+                                    ? '${f.widthPx}×${f.heightPx}'
+                                    : null;
+                                return MediaCard(
+                                  selected: selected,
+                                  onLongPress: () => _toggleSelected(f.contentUri),
+                                  onTap: () => inSelection
+                                      ? _toggleSelected(f.contentUri)
+                                      : _showItemActions(item),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: Stack(
+                                          fit: StackFit.expand,
+                                          children: [
+                                            RealThumbnail(
+                                              contentUri: f.contentUri,
+                                              mediaType: 'video',
+                                              borderRadius: BorderRadius.zero,
+                                              fallbackIcon: Icons.movie_outlined,
+                                            ),
+                                            if (f.durationMs != null && f.durationMs! > 0)
+                                              Positioned(
+                                                right: 6,
+                                                bottom: 6,
+                                                child: Container(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                                                  decoration: BoxDecoration(
+                                                    color: Colors.black.withValues(alpha: 0.7),
+                                                    borderRadius: AppSpacing.borderRadiusXs,
+                                                  ),
+                                                  child: Text(
+                                                    AppFormatters.formatDuration(
+                                                      Duration(milliseconds: f.durationMs!),
+                                                    ),
+                                                    style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w600),
+                                                  ),
+                                                ),
+                                              ),
+                                            if (item.isFavorite)
+                                              Positioned(
+                                                left: 6,
+                                                top: 6,
+                                                child: Icon(Icons.favorite_rounded, size: 16, color: surfaces.secondary),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                      Padding(
+                                        padding: const EdgeInsets.all(AppSpacing.xs),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              f.title,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: Theme.of(context).textTheme.titleSmall!.copyWith(color: surfaces.textPrimary),
+                                            ),
+                                            Text(
+                                              '${res ?? item.folderName} · ${AppFormatters.formatBytes(f.sizeBytes)}',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: Theme.of(context).textTheme.labelSmall,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            );
+                          },
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ],
       ),
     );
   }

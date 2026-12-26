@@ -62,7 +62,9 @@ jobs:
         run: flutter pub get
 
       - name: Generate Pigeon platform bindings
-        run: dart run pigeon --input pigeons/device_diagnostics_api.dart
+        run: |
+          dart run pigeon --input pigeons/device_diagnostics_api.dart
+          dart run pigeon --input pigeons/system_api.dart
 
       - name: Run build_runner (Drift & Freezed)
         run: dart run build_runner build --delete-conflicting-outputs

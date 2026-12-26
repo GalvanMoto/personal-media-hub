@@ -30,6 +30,8 @@ class MediaFolders extends Table {
 @TableIndex(name: 'idx_media_files_type_modified', columns: {#mediaType, #dateModifiedMs})
 @TableIndex(name: 'idx_media_files_folder_type', columns: {#folderId, #mediaType})
 @TableIndex(name: 'idx_media_files_generation', columns: {#generationModified})
+@TableIndex(name: 'idx_media_files_title', columns: {#title})
+@TableIndex(name: 'idx_media_files_size_bytes', columns: {#sizeBytes})
 class MediaFiles extends Table {
   @override
   String get tableName => 'media_files';
@@ -87,6 +89,7 @@ class MediaMetadatas extends Table {
   // Audio tags & technical properties
   TextColumn get artist => text().nullable()();
   TextColumn get album => text().nullable()();
+  IntColumn get albumId => integer().nullable()();
   TextColumn get albumArtist => text().nullable()();
   TextColumn get genre => text().nullable()();
   IntColumn get trackNumber => integer().nullable()();

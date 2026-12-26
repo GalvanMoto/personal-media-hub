@@ -4,24 +4,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/database/app_database.dart';
+import '../../../core/database/converters.dart';
 import '../../../core/di/providers.dart';
 import '../../../core/router/app_routes.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../shared/models/media_models.dart';
+import '../../../core/utilities/formatters.dart';
 import '../../../shared/widgets/app_empty_state.dart';
-import '../../../shared/widgets/media_hub_logo.dart';
 import '../../../shared/widgets/search_field.dart';
 
-const List<String> _searchSuggestions = [
-  '4K',
-  'FLAC',
-  'HDR10',
-  'Camera',
-  'Favorites',
-  'MP4',
-];
+enum _SearchFilter { all, videos, audio, photos, folders, playlists }
 
+/// Debounced global search querying REAL Drift SQLite indexed media records.
 class GlobalSearchScreen extends ConsumerStatefulWidget {
   const GlobalSearchScreen({super.key});
 
@@ -31,163 +26,80 @@ class GlobalSearchScreen extends ConsumerStatefulWidget {
 
 class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
   final TextEditingController _controller = TextEditingController();
-  SearchCategory _category = SearchCategory.all;
+  Timer? _debounce;
+  _SearchFilter _filter = _SearchFilter.all;
+  bool _searching = false;
+  int _generation = 0;
+
+  List<MediaFileRow> _mediaResults = const <MediaFileRow>[];
+  List<MediaFolderRow> _folderResults = const <MediaFolderRow>[];
+  List<PlaylistRow> _playlistResults = const <PlaylistRow>[];
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _controller.dispose();
     super.dispose();
   }
 
-  void _applyQuery(String query) {
-    _controller.text = query;
-    _controller.selection = TextSelection.fromPosition(TextPosition(offset: query.length));
-    setState(() {});
-    unawaited(ref.read(appPreferencesProvider.notifier).addRecentSearch(query));
+  void _onQueryChanged(String value) {
+    _debounce?.cancel();
+    if (value.trim().isEmpty) {
+      setState(() {
+        _searching = false;
+        _mediaResults = const <MediaFileRow>[];
+        _folderResults = const <MediaFolderRow>[];
+        _playlistResults = const <PlaylistRow>[];
+      });
+      return;
+    }
+    _debounce = Timer(const Duration(milliseconds: 220), () {
+      unawaited(_executeSearch(value));
+    });
+  }
+
+  Future<void> _executeSearch(String query) async {
+    final token = ++_generation;
+    setState(() => _searching = true);
+    final dao = ref.read(mediaLibraryDaoProvider);
+
+    final mediaType = switch (_filter) {
+      _SearchFilter.videos => MediaType.video,
+      _SearchFilter.audio => MediaType.audio,
+      _SearchFilter.photos => MediaType.image,
+      _ => null,
+    };
+
+    final mediaFuture = (_filter == _SearchFilter.folders || _filter == _SearchFilter.playlists)
+        ? Future.value(const <MediaFileRow>[])
+        : dao.searchMedia(query: query, type: mediaType);
+    final folderFuture = (_filter == _SearchFilter.all || _filter == _SearchFilter.folders)
+        ? dao.searchFolders(query)
+        : Future.value(const <MediaFolderRow>[]);
+    final playlistFuture = (_filter == _SearchFilter.all || _filter == _SearchFilter.playlists)
+        ? dao.searchPlaylists(query)
+        : Future.value(const <PlaylistRow>[]);
+
+    final media = await mediaFuture;
+    final folders = await folderFuture;
+    final playlists = await playlistFuture;
+
+    if (!mounted || token != _generation) return;
+    setState(() {
+      _searching = false;
+      _mediaResults = media;
+      _folderResults = folders;
+      _playlistResults = playlists;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final surfaces = context.surfaces;
     final textTheme = Theme.of(context).textTheme;
-    final previewEnabled = ref.watch(previewDataEnabledProvider);
-    final recentSearches =
-        ref.watch(appPreferencesProvider).asData?.value.recentSearches ?? const <String>[];
-
-    final videos = ref.watch(videosListProvider).asData?.value ?? const <VideoEntry>[];
-    final tracks = ref.watch(audioTracksProvider).asData?.value ?? const <AudioEntry>[];
-    final photos = ref.watch(photosListProvider).asData?.value ?? const <PhotoEntry>[];
-    final albums = ref.watch(audioAlbumsProvider).asData?.value ?? const <AlbumEntry>[];
-    final artists = ref.watch(audioArtistsProvider).asData?.value ?? const <ArtistEntry>[];
-    final folders = ref.watch(allFoldersProvider).asData?.value ?? const <FolderEntry>[];
-    final playlists = ref.watch(playlistsProvider).asData?.value ?? const <PlaylistSummary>[];
-
-    final query = _controller.text.trim().toLowerCase();
-
-    final results = <_SearchResult>[];
-    if (query.isNotEmpty) {
-      bool include(SearchCategory target) =>
-          _category == SearchCategory.all || _category == target;
-
-      if (include(SearchCategory.videos)) {
-        for (final v in videos) {
-          if (v.title.toLowerCase().contains(query) ||
-              v.folderName.toLowerCase().contains(query) ||
-              (v.resolution?.toLowerCase().contains(query) ?? false) ||
-              (v.hdrTag?.toLowerCase().contains(query) ?? false)) {
-            results.add(
-              _SearchResult(
-                category: 'Video',
-                title: v.title,
-                subtitle: '${v.folderName} · ${v.extension}',
-                icon: Icons.movie_outlined,
-                onTap: () => context.go(AppRoutes.videos),
-              ),
-            );
-          }
-        }
-      }
-      if (include(SearchCategory.audio)) {
-        for (final t in tracks) {
-          if (t.title.toLowerCase().contains(query) ||
-              t.artist.toLowerCase().contains(query) ||
-              t.album.toLowerCase().contains(query) ||
-              t.codec.toLowerCase().contains(query)) {
-            results.add(
-              _SearchResult(
-                category: 'Audio',
-                title: t.title,
-                subtitle: '${t.artist} · ${t.codec}',
-                icon: Icons.music_note_outlined,
-                onTap: () {
-                  ref.read(playbackSessionProvider.notifier).selectTrack(t, queue: tracks);
-                  context.go(AppRoutes.audio);
-                },
-              ),
-            );
-          }
-        }
-      }
-      if (include(SearchCategory.photos)) {
-        for (final p in photos) {
-          if (p.title.toLowerCase().contains(query) ||
-              p.albumName.toLowerCase().contains(query) ||
-              p.format.toLowerCase().contains(query)) {
-            results.add(
-              _SearchResult(
-                category: 'Photo',
-                title: p.title,
-                subtitle: '${p.albumName} · ${p.format}',
-                icon: Icons.photo_outlined,
-                onTap: () => unawaited(context.push(AppRoutes.photoViewer, extra: p)),
-              ),
-            );
-          }
-        }
-      }
-      if (include(SearchCategory.albums)) {
-        for (final a in albums) {
-          if (a.title.toLowerCase().contains(query) ||
-              a.artist.toLowerCase().contains(query)) {
-            results.add(
-              _SearchResult(
-                category: 'Album',
-                title: a.title,
-                subtitle: '${a.artist} · ${a.year}',
-                icon: Icons.album_outlined,
-                onTap: () => context.go(AppRoutes.audio),
-              ),
-            );
-          }
-        }
-      }
-      if (include(SearchCategory.artists)) {
-        for (final a in artists) {
-          if (a.name.toLowerCase().contains(query)) {
-            results.add(
-              _SearchResult(
-                category: 'Artist',
-                title: a.name,
-                subtitle: '${a.trackCount} tracks',
-                icon: Icons.person_outline_rounded,
-                onTap: () => context.go(AppRoutes.audio),
-              ),
-            );
-          }
-        }
-      }
-      if (include(SearchCategory.folders)) {
-        for (final f in folders) {
-          if (f.name.toLowerCase().contains(query) ||
-              f.pathLabel.toLowerCase().contains(query)) {
-            results.add(
-              _SearchResult(
-                category: 'Folder',
-                title: f.name,
-                subtitle: f.pathLabel,
-                icon: Icons.folder_outlined,
-                onTap: () => context.go(AppRoutes.browse),
-              ),
-            );
-          }
-        }
-      }
-      if (include(SearchCategory.playlists)) {
-        for (final p in playlists) {
-          if (p.name.toLowerCase().contains(query)) {
-            results.add(
-              _SearchResult(
-                category: 'Playlist',
-                title: p.name,
-                subtitle: '${p.kind} · ${p.itemCount} items',
-                icon: Icons.queue_music_rounded,
-                onTap: () => context.go(AppRoutes.audio),
-              ),
-            );
-          }
-        }
-      }
-    }
+    final recent = ref.watch(appPreferencesProvider).asData?.value.recentSearches ?? const <String>[];
+    final hasQuery = _controller.text.trim().isNotEmpty;
+    final totalHits = _mediaResults.length + _folderResults.length + _playlistResults.length;
 
     return Scaffold(
       appBar: AppBar(
@@ -196,12 +108,13 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
           padding: const EdgeInsets.only(right: AppSpacing.md),
           child: SearchField(
             controller: _controller,
-            hintText: 'Search videos, audio, photos, folders…',
+            hintText: 'Search indexed videos, audio, photos…',
             autofocus: true,
-            onChanged: (_) => setState(() {}),
-            onSubmitted: (value) {
-              if (value.trim().isNotEmpty) {
-                unawaited(ref.read(appPreferencesProvider.notifier).addRecentSearch(value));
+            onChanged: _onQueryChanged,
+            onSubmitted: (q) {
+              if (q.trim().isNotEmpty) {
+                unawaited(ref.read(appPreferencesProvider.notifier).addRecentSearch(q));
+                unawaited(_executeSearch(q));
               }
             },
           ),
@@ -209,40 +122,42 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
       ),
       body: Column(
         children: [
-          if (previewEnabled)
-            PreviewModeBanner(
-              onDisable: () => unawaited(
-                ref.read(appPreferencesProvider.notifier).setPreviewDataEnabled(false),
-              ),
-            ),
           SizedBox(
             height: 44,
             child: ListView.separated(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 4),
               scrollDirection: Axis.horizontal,
-              itemCount: SearchCategory.values.length,
+              itemCount: _SearchFilter.values.length,
               separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
               itemBuilder: (_, i) {
-                final cat = SearchCategory.values[i];
+                final f = _SearchFilter.values[i];
                 return AppFilterChip(
-                  label: cat.label,
-                  selected: _category == cat,
-                  onSelected: () => setState(() => _category = cat),
+                  label: f.name[0].toUpperCase() + f.name.substring(1),
+                  selected: _filter == f,
+                  onSelected: () {
+                    setState(() => _filter = f);
+                    if (hasQuery) unawaited(_executeSearch(_controller.text));
+                  },
                 );
               },
             ),
           ),
+          if (_searching) const LinearProgressIndicator(minHeight: 2),
           Expanded(
-            child: query.isEmpty
+            child: !hasQuery
                 ? ListView(
                     padding: AppSpacing.screenPadding,
                     children: [
-                      if (recentSearches.isNotEmpty) ...[
+                      if (recent.isEmpty)
+                        const AppEmptyState(
+                          icon: Icons.search_rounded,
+                          title: 'Search Local Library',
+                          description: 'Queries your real indexed Drift SQLite database across videos, audio, photos, folders, and playlists.',
+                        )
+                      else ...[
                         Row(
                           children: [
-                            Expanded(
-                              child: Text('Recent searches', style: textTheme.titleSmall),
-                            ),
+                            Expanded(child: Text('Recent searches', style: textTheme.titleSmall)),
                             TextButton(
                               onPressed: () => unawaited(
                                 ref.read(appPreferencesProvider.notifier).clearRecentSearches(),
@@ -251,98 +166,71 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
                             ),
                           ],
                         ),
-                        const SizedBox(height: AppSpacing.xxs),
-                        ...recentSearches.map(
-                          (item) => ListTile(
-                            dense: true,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-                            leading: Icon(Icons.history_rounded, color: surfaces.textTertiary, size: 20),
-                            title: Text(item, style: textTheme.bodyLarge),
-                            onTap: () => _applyQuery(item),
+                        ...recent.map(
+                          (q) => ListTile(
+                            leading: Icon(Icons.history_rounded, color: surfaces.textTertiary),
+                            title: Text(q),
+                            onTap: () {
+                              _controller.text = q;
+                              unawaited(_executeSearch(q));
+                            },
                           ),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                      ],
-                      Text('Suggestions', style: textTheme.titleSmall),
-                      const SizedBox(height: AppSpacing.xs),
-                      Wrap(
-                        spacing: AppSpacing.xs,
-                        runSpacing: AppSpacing.xs,
-                        children: _searchSuggestions
-                            .map(
-                              (s) => AppFilterChip(
-                                label: s,
-                                selected: false,
-                                onSelected: () => _applyQuery(s),
-                              ),
-                            )
-                            .toList(growable: false),
-                      ),
-                      if (!previewEnabled) ...[
-                        const SizedBox(height: AppSpacing.xl),
-                        Text(
-                          'FTS5 local database indexing will power global search once '
-                          'Phase 3 connects Android MediaStore.',
-                          style: textTheme.bodySmall,
                         ),
                       ],
                     ],
                   )
-                : results.isEmpty
+                : (!_searching && totalHits == 0)
                     ? AppEmptyState(
                         icon: Icons.search_off_rounded,
                         title: 'No Results Found',
-                        description: previewEnabled
-                            ? 'No preview entries matched "$query" in ${_category.label}.'
-                            : 'No local media is indexed yet. Search connects to Drift FTS5 in Phase 3.',
+                        description: 'Nothing in your indexed library matched "${_controller.text.trim()}".',
                       )
-                    : ListView.separated(
+                    : ListView(
                         padding: AppSpacing.screenPadding,
-                        itemCount: results.length,
-                        separatorBuilder: (_, _) => const Divider(),
-                        itemBuilder: (_, i) {
-                          final r = results[i];
-                          return ListTile(
-                            contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-                            leading: Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                color: surfaces.surfaceElevated,
-                                borderRadius: AppSpacing.borderRadiusSm,
+                        children: [
+                          ..._mediaResults.map(
+                            (m) => ListTile(
+                              leading: Icon(
+                                switch (m.mediaType) {
+                                  MediaType.video => Icons.movie_outlined,
+                                  MediaType.audio => Icons.music_note_outlined,
+                                  MediaType.image => Icons.photo_outlined,
+                                },
+                                color: surfaces.accent,
                               ),
-                              child: Icon(r.icon, color: surfaces.accent, size: 20),
+                              title: Text(m.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                              subtitle: Text(
+                                '${m.mediaType.storageKey.toUpperCase()} · ${AppFormatters.formatBytes(m.sizeBytes)}',
+                              ),
+                              onTap: () => unawaited(
+                                ref.read(systemPlatformServiceProvider).openWithSystem(
+                                      contentUri: m.contentUri,
+                                      mimeType: m.mimeType,
+                                    ),
+                              ),
                             ),
-                            title: Text(r.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                            subtitle: Text(
-                              '${r.category} · ${r.subtitle}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                          ),
+                          ..._folderResults.map(
+                            (f) => ListTile(
+                              leading: Icon(Icons.folder_outlined, color: surfaces.warning),
+                              title: Text(f.displayName),
+                              subtitle: Text('Folder · ${f.itemCount} items'),
+                              onTap: () => context.go(AppRoutes.browse),
                             ),
-                            trailing: Icon(Icons.chevron_right_rounded, color: surfaces.textTertiary),
-                            onTap: r.onTap,
-                          );
-                        },
+                          ),
+                          ..._playlistResults.map(
+                            (p) => ListTile(
+                              leading: Icon(Icons.queue_music_rounded, color: surfaces.secondary),
+                              title: Text(p.name),
+                              subtitle: const Text('Playlist'),
+                              onTap: () => context.go(AppRoutes.audio),
+                            ),
+                          ),
+                        ],
                       ),
           ),
         ],
       ),
     );
   }
-}
-
-class _SearchResult {
-  const _SearchResult({
-    required this.category,
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    required this.onTap,
-  });
-
-  final String category;
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final VoidCallback onTap;
 }

@@ -3,9 +3,8 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utilities/formatters.dart';
-import '../models/media_models.dart';
 
-/// Displays REAL device storage stats sourced from Kotlin `StatFs` via Pigeon.
+/// Displays REAL device storage stats sourced from Kotlin `StatFs`.
 /// Never invents fictional byte figures when unavailable.
 class StorageIndicator extends StatelessWidget {
   const StorageIndicator({
@@ -26,7 +25,7 @@ class StorageIndicator extends StatelessWidget {
 
     if (!isAvailable || totalBytes <= 0) {
       return Text(
-        'Device storage telemetry unavailable on this platform.',
+        'Device storage telemetry unavailable.',
         style: textTheme.bodyMedium,
       );
     }
@@ -58,7 +57,7 @@ class StorageIndicator extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.xs),
         Semantics(
-          label: 'Storage used ${(usedRatio * 100).round()} percent',
+          label: 'Device storage used ${(usedRatio * 100).round()} percent',
           child: ClipRRect(
             borderRadius: const BorderRadius.all(Radius.circular(AppSpacing.radiusPill)),
             child: LinearProgressIndicator(
@@ -84,33 +83,36 @@ class StorageIndicator extends StatelessWidget {
   }
 }
 
-/// Displays REAL connection status for Google Drive, YouTube, and Casting.
-class ConnectionStatusTile extends StatelessWidget {
-  const ConnectionStatusTile({
-    required this.service,
+/// Real status row for external integrations (Drive / YouTube / Cast / Network).
+class RealStatusTile extends StatelessWidget {
+  const RealStatusTile({
     required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.statusLabel,
+    required this.isActive,
     this.onTap,
     super.key,
   });
 
-  final ConnectedServiceStatus service;
   final IconData icon;
+  final String title;
+  final String subtitle;
+  final String statusLabel;
+  final bool isActive;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final surfaces = context.surfaces;
-    final dotColor = service.isConnected ? surfaces.success : surfaces.textTertiary;
+    final dotColor = isActive ? surfaces.success : surfaces.textTertiary;
 
     return InkWell(
       onTap: onTap,
       borderRadius: AppSpacing.borderRadiusMd,
       child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.xs,
-          vertical: AppSpacing.xs + 2,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs, vertical: AppSpacing.xs + 2),
         child: Row(
           children: [
             Container(
@@ -129,14 +131,14 @@ class ConnectionStatusTile extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    service.name,
+                    title,
                     style: textTheme.titleSmall!.copyWith(color: surfaces.textPrimary),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 1),
                   Text(
-                    service.detail,
+                    subtitle,
                     style: textTheme.bodySmall,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
@@ -148,10 +150,10 @@ class ConnectionStatusTile extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
-                color: service.isConnected ? surfaces.successContainer : surfaces.surfaceHigh,
+                color: isActive ? surfaces.successContainer : surfaces.surfaceHigh,
                 borderRadius: const BorderRadius.all(Radius.circular(AppSpacing.radiusPill)),
                 border: Border.all(
-                  color: service.isConnected
+                  color: isActive
                       ? surfaces.success.withValues(alpha: 0.35)
                       : surfaces.borderSubtle,
                 ),
@@ -166,9 +168,9 @@ class ConnectionStatusTile extends StatelessWidget {
                   ),
                   const SizedBox(width: 5),
                   Text(
-                    service.statusLabel,
+                    statusLabel,
                     style: textTheme.labelSmall!.copyWith(
-                      color: service.isConnected ? surfaces.success : surfaces.textSecondary,
+                      color: isActive ? surfaces.success : surfaces.textSecondary,
                     ),
                   ),
                 ],

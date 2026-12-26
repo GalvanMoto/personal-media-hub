@@ -12,7 +12,7 @@
 - **Integrity:** `PRAGMA foreign_keys = ON;`
 - **Durability / Performance:** `PRAGMA synchronous = NORMAL;`
 - **Primary keys:** **UUID v4 strings** (`clientDefault(() => _uuid.v4())`) across all entities except singleton-keyed `app_settings` (`key`) and 1:1 extensions (`media_metadata`, `playback_progress` keyed by `media_file_id`).
-- **Migrations:** Explicit `schemaVersion` + `MigrationStrategy` (`onCreate`, `onUpgrade`, `beforeOpen`). Phase 1 ships `schemaVersion = 1`.
+- **Migrations:** Explicit `schemaVersion` + `MigrationStrategy` (`onCreate`, `onUpgrade`, `beforeOpen`). Current release uses **`schemaVersion = 2`** (upgraded from v1 via `addColumn(mediaMetadatas.albumId)` and two lookup indexes).
 - **Transactions:** Multi-table mutations wrap inside Drift `transaction(() async { ... })` (e.g., `FoundationDao.upsertSetting`).
 - **Zero backend dependency:** All playback, playlists, history, favorites, and settings operate 100% offline.
 
@@ -35,7 +35,7 @@ erDiagram
 
 ---
 
-## 3. Schema Tables (11 Foundation Entities — `schemaVersion = 1`)
+## 3. Schema Tables (11 Core Entities — `schemaVersion = 2`)
 
 ### 1. `media_folders` (`MediaFolders`)
 | Column | Type | Constraints / Index | Purpose |
@@ -59,8 +59,8 @@ erDiagram
 | `media_store_id` | INTEGER | NULL | Android MediaStore row ID |
 | `folder_id` | TEXT | NULL, FK → `media_folders(id)` SET NULL | Parent folder |
 | `media_type` | TEXT | NOT NULL, IDX (`idx_media_files_type_modified`, `idx_media_files_folder_type`) | `video` \| `audio` \| `image` |
-| `title` / `display_name` / `mime_type` | TEXT | NOT NULL | Display & sharing metadata |
-| `size_bytes` | INTEGER | NOT NULL | File size |
+| `title` / `display_name` / `mime_type` | TEXT | NOT NULL, IDX (`idx_media_files_title`) | Display & sharing metadata |
+| `size_bytes` | INTEGER | NOT NULL, IDX (`idx_media_files_size_bytes`) | File size & duplicate grouping |
 | `duration_ms` / `width_px` / `height_px` | INTEGER | NULL | Media dimensions |
 | `date_added_ms` / `date_modified_ms` | INTEGER | NOT NULL | Sorting & change detection |
 | `generation_modified` | INTEGER | NULL, IDX (`idx_media_files_generation`) | Incremental cursor (API 30+) |
@@ -71,7 +71,7 @@ erDiagram
 ### 3. `media_metadata` (`MediaMetadatas`)
 1:1 extension keyed by `media_file_id` (PK, FK → `media_files(id)` CASCADE).
 - **Video:** `container_format`, `video_codec`, `video_bitrate_bps`, `frame_rate`, `bit_depth`, `hdr_format`, `color_transfer`, `rotation_deg`
-- **Audio:** `artist`, `album`, `album_artist`, `genre`, `track_number`, `disc_number`, `release_year`, `audio_codec`, `audio_bitrate_bps`, `sample_rate_hz`, `channel_count`, `has_embedded_art`, `lyrics_uri`
+- **Audio:** `artist`, `album`, `album_id` *(added in v2)*, `album_artist`, `genre`, `track_number`, `disc_number`, `release_year`, `audio_codec`, `audio_bitrate_bps`, `sample_rate_hz`, `channel_count`, `has_embedded_art`, `lyrics_uri`
 - **Image / EXIF:** `image_format`, `is_animated`, `has_alpha`, `perceptual_hash`, `camera_make`, `camera_model`, `taken_at_ms`, `iso`, `aperture`, `shutter_speed`, `focal_length_mm`, `gps_latitude`, `gps_longitude`, `color_space`, `original_backup_uri`
 - **Indexes:** `idx_media_metadata_album (album, artist)`, `idx_media_metadata_artist (artist)`, `idx_media_metadata_genre (genre)`, `idx_media_metadata_phash (perceptual_hash)`
 
@@ -98,11 +98,18 @@ erDiagram
 `id` (UUID PK), `cloud_account_id` (FK SET NULL), `media_file_id` (FK SET NULL), `provider`, `source_uri`, `display_name`, `mime_type`, `total_bytes`, `uploaded_bytes`, `resumable_session_uri`, `status`, **`privacy_status` (DEFAULT `'private'`)**, `payload_json`, `remote_id`, `attempt_count`, `last_error`, `created_at_ms`, `updated_at_ms`. Indexes: `idx_upload_tasks_status (status, created_at_ms)`, `idx_upload_tasks_account (cloud_account_id)`.
 
 ### 11. `app_settings` (`AppSettings`)
-`key` (TEXT PK), `value_json` (TEXT), `updated_at_ms` (INTEGER). Currently persists `ui.theme_mode` (`"dark"` \| `"amoled"`).
+`key` (TEXT PK), `value_json` (TEXT), `updated_at_ms` (INTEGER). Stores only live operational preferences and sync watermarks:
+- `ui.theme_mode` (`"amoled"` \| `"dark"` \| `"light"`)
+- `ui.accent_color` (`"indigo"` \| `"teal"` \| `"amber"` \| `"rose"`)
+- `ui.default_tab` (`0..4`), `ui.animations_enabled`, `ui.haptics_enabled`, `ui.language`
+- `library.auto_scan`, `library.thumbnail_quality`, `notifications.scan_progress`
+- `sync.last_scan_at_ms`, `sync.last_video_gen`, `sync.last_audio_gen`, `sync.last_image_gen`
+- `search.recent_queries`
 
 ---
 
-## 4. Planned Future Migrations
-- **v2 (Phase 3):** Add `media_tracks` table (cached audio/subtitle tracks) and **FTS5** `media_fts` virtual table for instant global search.
-- **v3 (Phase 4):** Add `duplicate_groups` / `duplicate_members` tables.
-- **v4 (Phase 5/6):** Add `drive_items`, `youtube_uploads`, and `cast_devices` tables.
+## 4. DAO Layer & Migrations
+- **`FoundationDao`:** key-value `app_settings` CRUD and schema version lookup.
+- **`MediaLibraryDao` (`lib/core/database/daos/media_library_dao.dart`):** transactional `upsertMediaBatch`, tombstone `reconcileAfterScan`, `markContentUrisMissing`, `saveImageExif`, `watchStorageTotals` (SQL aggregates separated from `StatFs`), paginated `watchMediaPage`, `watchRecentlyAdded`, `watchFolders`, `setFolderExcluded`, `watchAlbums`, `watchArtists`, `watchGenres`, `toggleFavorite`, `watchFavoriteFiles`, `watchPlaylists`, `createPlaylist`, `deletePlaylist`, `findPotentialDuplicates`, `searchMedia`, `searchFolders`, `searchPlaylists`.
+- **v2 (Current):** Added `media_metadata.album_id`, `idx_media_files_title`, `idx_media_files_size_bytes`.
+- **Planned v3+:** `media_tracks`, FTS5 `media_fts`, `duplicate_groups`, `drive_items`, `youtube_uploads`, `cast_devices`.

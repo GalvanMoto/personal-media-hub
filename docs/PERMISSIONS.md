@@ -48,5 +48,13 @@
 
 ---
 
-## 4. Realme / OPPO ColorOS Notes
-- On **ColorOS / realme UI**, granting Android runtime permissions alone does not stop the proprietary battery/process manager from freezing background audio or uploads. See [DEVICE_COMPATIBILITY.md](DEVICE_COMPATIBILITY.md) for the exact manual checklist (**Allow background activity**, **Auto launch**, disable **Pause app activity if unused**, and **Lock in Recents**).
+## 4. Centralized `PermissionManager` Implementation (`:native:permissions`)
+- Implemented in `android/native/permissions/src/main/kotlin/dev/personal/mediahub/permissions/PermissionManager.kt` and exposed to Flutter via Pigeon (`pigeons/system_api.dart`).
+- Tracks 7 explicit states per permission: `granted`, `denied`, `permanentlyDenied`, `limitedAccess`, `restricted`, `notRequested`, `notApplicable`.
+- Stores per-key request history in `pmh_permission_history` `SharedPreferences` to distinguish `notRequested` vs `denied` vs `permanentlyDenied` (combined with `shouldShowRequestPermissionRationale`).
+- On Android 14+ (API 34+), requests `READ_MEDIA_VIDEO`/`READ_MEDIA_IMAGES` alongside `READ_MEDIA_VISUAL_USER_SELECTED` and accurately surfaces `limitedAccess` banners in Videos, Photos, and Permissions screens.
+- Auto-refreshes via `EventChannel('dev.personal.mediahub/permission_events')` and `MainActivity.onResume()` / `AppLifecycleState.resumed`.
+- Manifest currently declares **only** actively used permissions (`INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`, granular media permissions, `ACCESS_MEDIA_LOCATION`, `POST_NOTIFICATIONS`, `BLUETOOTH_CONNECT`, `NEARBY_WIFI_DEVICES` with `neverForLocation`). `WAKE_LOCK` and `FOREGROUND_SERVICE_MEDIA_PLAYBACK` are deliberately deferred until the Media3 playback engine phase.
+
+## 5. Realme / OPPO ColorOS Notes
+- On **ColorOS / realme UI**, granting Android runtime permissions alone does not stop the proprietary battery/process manager from freezing background audio or uploads. See [DEVICE_COMPATIBILITY.md](DEVICE_COMPATIBILITY.md) and the in-app **ColorOS / Battery Guide** screen (Settings → ColorOS / OPPO Background Guide) for the optional manual checklist (**Allow background activity**, **Lock in Recents**, keep notifications enabled). The app never attempts to bypass OS or OEM restrictions.

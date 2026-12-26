@@ -1,29 +1,135 @@
 package dev.personal.mediahub
 
+import android.content.Intent
+import dev.personal.mediahub.notifications.AppNotificationManager
+import dev.personal.mediahub.permissions.PermissionManager
+import dev.personal.mediahub.platform.ConnectivityEventHandler
 import dev.personal.mediahub.platform.DeviceDiagnosticsHostApi
 import dev.personal.mediahub.platform.DeviceDiagnosticsHostApiImpl
+import dev.personal.mediahub.platform.MediaLibraryHostApi
+import dev.personal.mediahub.platform.MediaLibraryHostApiImpl
+import dev.personal.mediahub.platform.PermissionsHostApi
+import dev.personal.mediahub.platform.PermissionsHostApiImpl
+import dev.personal.mediahub.platform.SystemEventChannels
+import dev.personal.mediahub.storage.SafFileManager
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 
 /**
- * Intentionally thin host activity.
- * All media, storage, casting, background, sharing, and diagnostics logic lives
- * in dedicated Kotlin modules under `android/native/`.
+ * Thin host activity bridging Flutter Pigeon APIs and EventChannels
+ * to modular Kotlin libraries under `android/native/`.
  */
 class MainActivity : FlutterFragmentActivity() {
+    private lateinit var permissionManager: PermissionManager
+    private lateinit var notificationManager: AppNotificationManager
+    private lateinit var safFileManager: SafFileManager
+    private var mediaLibraryHostApi: MediaLibraryHostApiImpl? = null
+
+    private var scanSink: EventChannel.EventSink? = null
+    private var changeSink: EventChannel.EventSink? = null
+    private var permissionSink: EventChannel.EventSink? = null
+    private var connectivityHandler: ConnectivityEventHandler? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        DeviceDiagnosticsHostApi.setUp(
-            flutterEngine.dartExecutor.binaryMessenger,
-            DeviceDiagnosticsHostApiImpl(applicationContext),
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+
+        permissionManager = PermissionManager(applicationContext).apply {
+            attachActivity(this@MainActivity)
+            onPermissionsChanged = {
+                permissionSink?.success(System.currentTimeMillis())
+            }
+        }
+        notificationManager = AppNotificationManager(applicationContext)
+        safFileManager = SafFileManager(applicationContext).apply {
+            attachActivity(this@MainActivity)
+        }
+
+        val mediaImpl = MediaLibraryHostApiImpl(
+            context = applicationContext,
+            permissionManager = permissionManager,
+            notificationManager = notificationManager,
+            safFileManager = safFileManager,
+            scanSinkProvider = { scanSink },
+            changeSinkProvider = { changeSink },
         )
+        mediaLibraryHostApi = mediaImpl
+
+        DeviceDiagnosticsHostApi.setUp(messenger, DeviceDiagnosticsHostApiImpl(applicationContext))
+        PermissionsHostApi.setUp(messenger, PermissionsHostApiImpl(permissionManager))
+        MediaLibraryHostApi.setUp(messenger, mediaImpl)
+
+        SystemEventChannels.registerEventChannel(
+            messenger,
+            SystemEventChannels.SCAN_EVENTS,
+            SystemEventChannels.createSimpleStreamHandler { scanSink = it },
+        )
+        SystemEventChannels.registerEventChannel(
+            messenger,
+            SystemEventChannels.CHANGE_EVENTS,
+            SystemEventChannels.createSimpleStreamHandler { changeSink = it },
+        )
+        SystemEventChannels.registerEventChannel(
+            messenger,
+            SystemEventChannels.PERMISSION_EVENTS,
+            SystemEventChannels.createSimpleStreamHandler { permissionSink = it },
+        )
+        connectivityHandler = ConnectivityEventHandler(applicationContext).also {
+            SystemEventChannels.registerEventChannel(
+                messenger,
+                SystemEventChannels.CONNECTIVITY_EVENTS,
+                it,
+            )
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::permissionManager.isInitialized) {
+            permissionManager.attachActivity(this)
+            permissionSink?.success(System.currentTimeMillis())
+        }
+        if (::safFileManager.isInitialized) {
+            safFileManager.attachActivity(this)
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (::permissionManager.isInitialized) {
+            permissionManager.onRequestPermissionsResult(requestCode)
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (::safFileManager.isInitialized) {
+            safFileManager.onActivityResult(requestCode, resultCode, data)
+        }
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
-        DeviceDiagnosticsHostApi.setUp(
-            flutterEngine.dartExecutor.binaryMessenger,
-            null,
-        )
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        DeviceDiagnosticsHostApi.setUp(messenger, null)
+        PermissionsHostApi.setUp(messenger, null)
+        MediaLibraryHostApi.setUp(messenger, null)
+        connectivityHandler?.onCancel(null)
+        connectivityHandler = null
+        mediaLibraryHostApi?.dispose()
+        mediaLibraryHostApi = null
+        if (::permissionManager.isInitialized) {
+            permissionManager.attachActivity(null)
+        }
+        if (::safFileManager.isInitialized) {
+            safFileManager.attachActivity(null)
+        }
         super.cleanUpFlutterEngine(flutterEngine)
     }
 }

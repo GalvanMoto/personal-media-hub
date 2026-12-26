@@ -14,6 +14,7 @@ abstract class DeviceDiagnostics with _$DeviceDiagnostics {
     required int apiLevel,
     required String securityPatch,
     String? colorOsVersion,
+    required bool isOplusFamily,
     required List<String> supportedAbis,
     required int displayWidthPx,
     required int displayHeightPx,
@@ -24,6 +25,10 @@ abstract class DeviceDiagnostics with _$DeviceDiagnostics {
     required List<String> audioOutputs,
     required int storageTotalBytes,
     required int storageAvailableBytes,
+    required bool isIgnoringBatteryOptimizations,
+    required bool notificationsEnabled,
+    required bool isNetworkConnected,
+    required bool isWifiConnected,
     required Map<String, bool> permissionStatuses,
   }) = _DeviceDiagnostics;
 }

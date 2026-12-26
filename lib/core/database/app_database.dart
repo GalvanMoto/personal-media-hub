@@ -4,6 +4,7 @@ import 'package:drift_flutter/drift_flutter.dart';
 import '../constants/app_constants.dart';
 import 'converters.dart';
 import 'daos/foundation_dao.dart';
+import 'daos/media_library_dao.dart';
 import 'tables/cloud_tables.dart';
 import 'tables/media_tables.dart';
 import 'tables/playback_tables.dart';
@@ -12,9 +13,6 @@ import 'tables/settings_tables.dart';
 part 'app_database.g.dart';
 
 /// Local-first SQLite database backed by Drift (WAL mode, FK enforcement, UUID PKs).
-///
-/// Uses Dart build hooks via `drift` 2.35+ / `drift_flutter` — no obsolete
-/// `sqlite3_flutter_libs` dependency required.
 @DriftDatabase(
   tables: [
     MediaFolders,
@@ -31,13 +29,14 @@ part 'app_database.g.dart';
   ],
   daos: [
     FoundationDao,
+    MediaLibraryDao,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openDefaultConnection());
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -45,7 +44,11 @@ class AppDatabase extends _$AppDatabase {
           await m.createAll();
         },
         onUpgrade: (Migrator m, int from, int to) async {
-          // Schema migrations are added here step-by-step from schemaVersion >= 2.
+          if (from < 2) {
+            await m.addColumn(mediaMetadatas, mediaMetadatas.albumId);
+            await m.createIndex(idxMediaFilesTitle);
+            await m.createIndex(idxMediaFilesSizeBytes);
+          }
         },
         beforeOpen: (OpeningDetails details) async {
           await customStatement('PRAGMA foreign_keys = ON;');

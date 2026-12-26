@@ -10,6 +10,10 @@ android {
     compileSdk = 36
     ndkVersion = flutter.ndkVersion
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -21,6 +25,9 @@ android {
         targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        val oauthClientId = (System.getenv("GOOGLE_OAUTH_CLIENT_ID") ?: "").replace("\"", "")
+        buildConfigField("String", "GOOGLE_OAUTH_CLIENT_ID", "\"$oauthClientId\"")
     }
 
     signingConfigs {
@@ -70,6 +77,9 @@ kotlin {
 
 dependencies {
     implementation(project(":native:device"))
+    implementation(project(":native:permissions"))
+    implementation(project(":native:notifications"))
+    implementation(project(":native:storage"))
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.fragment:fragment-ktx:1.8.8")
 }

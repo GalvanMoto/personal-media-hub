@@ -1,0 +1,409 @@
+package dev.personal.mediahub.platform
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.os.Handler
+import android.os.Looper
+import dev.personal.mediahub.BuildConfig
+import dev.personal.mediahub.notifications.AppNotificationManager
+import dev.personal.mediahub.permissions.PermissionManager
+import dev.personal.mediahub.permissions.PermissionState
+import dev.personal.mediahub.storage.ExifReader
+import dev.personal.mediahub.storage.MediaStoreIndexer
+import dev.personal.mediahub.storage.MediaStoreObserver
+import dev.personal.mediahub.storage.SafFileManager
+import dev.personal.mediahub.storage.ScanEventListener
+import dev.personal.mediahub.storage.ThumbnailCacheManager
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.EventChannel
+import java.util.concurrent.Executors
+
+class PermissionsHostApiImpl(
+    private val permissionManager: PermissionManager,
+) : PermissionsHostApi {
+    override fun getAllPermissionStatuses(): List<PermissionEntryDto> {
+        return permissionManager.getAllStatuses().map { entry ->
+            PermissionEntryDto(
+                key = entry.key,
+                androidPermission = entry.androidPermission,
+                category = entry.category,
+                title = entry.title,
+                rationale = entry.rationale,
+                status = entry.status.toDto(),
+                canRequestInApp = entry.canRequestInApp,
+            )
+        }
+    }
+
+    override fun requestPermission(
+        permissionKey: String,
+        callback: (Result<PermissionStatusDto>) -> Unit,
+    ) {
+        permissionManager.requestPermission(permissionKey) { state ->
+            callback(Result.success(state.toDto()))
+        }
+    }
+
+    override fun openAppSettings() = permissionManager.openAppSettings()
+    override fun openNotificationSettings() = permissionManager.openNotificationSettings()
+    override fun openBatteryOptimizationSettings() = permissionManager.openBatteryOptimizationSettings()
+
+    private fun PermissionState.toDto(): PermissionStatusDto = when (this) {
+        PermissionState.GRANTED -> PermissionStatusDto.GRANTED
+        PermissionState.DENIED -> PermissionStatusDto.DENIED
+        PermissionState.PERMANENTLY_DENIED -> PermissionStatusDto.PERMANENTLY_DENIED
+        PermissionState.LIMITED_ACCESS -> PermissionStatusDto.LIMITED_ACCESS
+        PermissionState.RESTRICTED -> PermissionStatusDto.RESTRICTED
+        PermissionState.NOT_REQUESTED -> PermissionStatusDto.NOT_REQUESTED
+        PermissionState.NOT_APPLICABLE -> PermissionStatusDto.NOT_APPLICABLE
+    }
+}
+
+class MediaLibraryHostApiImpl(
+    private val context: Context,
+    private val permissionManager: PermissionManager,
+    private val notificationManager: AppNotificationManager,
+    private val safFileManager: SafFileManager,
+    private val scanSinkProvider: () -> EventChannel.EventSink?,
+    private val changeSinkProvider: () -> EventChannel.EventSink?,
+) : MediaLibraryHostApi {
+    private val workerExecutor = Executors.newCachedThreadPool()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val thumbnailCache = ThumbnailCacheManager(context)
+    private val exifReader = ExifReader(context)
+
+    private val indexer = MediaStoreIndexer(
+        context = context,
+        listener = object : ScanEventListener {
+            override fun onEvent(payload: Map<String, Any?>) {
+                scanSinkProvider()?.success(payload)
+            }
+        },
+        onProgressNotify = { scanned, total, label ->
+            notificationManager.showScanProgress(scanned, total, label)
+        },
+        onCompleteNotify = { videos, audio, images ->
+            notificationManager.showScanComplete(videos, audio, images)
+        },
+        onErrorNotify = { message ->
+            notificationManager.showScanError(message)
+        },
+    )
+
+    private val observer = MediaStoreObserver(context) { changedTypes ->
+        changeSinkProvider()?.success(
+            mapOf(
+                "types" to changedTypes.toList(),
+                "timestampMs" to System.currentTimeMillis(),
+            ),
+        )
+    }
+
+    override fun startScan(
+        notifyProgress: Boolean,
+        lastVideoGen: Long?,
+        lastAudioGen: Long?,
+        lastImageGen: Long?,
+    ) {
+        indexer.startScan(
+            canReadVideo = permissionManager.hasVideoReadAccess(),
+            canReadAudio = permissionManager.hasAudioReadAccess(),
+            canReadImages = permissionManager.hasImageReadAccess(),
+            notifyProgress = notifyProgress,
+            lastVideoGen = lastVideoGen,
+            lastAudioGen = lastAudioGen,
+            lastImageGen = lastImageGen,
+        )
+    }
+
+    override fun cancelScan() {
+        indexer.cancel()
+        notificationManager.cancelScanNotification()
+    }
+
+    override fun startMediaObserver() = observer.start()
+    override fun stopMediaObserver() = observer.stop()
+
+    override fun getThumbnailPath(
+        contentUri: String,
+        mediaType: String,
+        widthPx: Long,
+        heightPx: Long,
+        callback: (Result<String?>) -> Unit,
+    ) {
+        workerExecutor.execute {
+            val path = thumbnailCache.getOrCreateThumbnail(
+                contentUriString = contentUri,
+                mediaType = mediaType,
+                widthPx = widthPx.toInt(),
+                heightPx = heightPx.toInt(),
+            )
+            mainHandler.post { callback(Result.success(path)) }
+        }
+    }
+
+    override fun getImagePreviewPath(
+        contentUri: String,
+        maxEdgePx: Long,
+        callback: (Result<String?>) -> Unit,
+    ) {
+        workerExecutor.execute {
+            val path = thumbnailCache.getOrCreateImagePreview(contentUri, maxEdgePx.toInt())
+            mainHandler.post { callback(Result.success(path)) }
+        }
+    }
+
+    override fun readImageExif(contentUri: String, callback: (Result<ExifDataDto?>) -> Unit) {
+        workerExecutor.execute {
+            val snap = exifReader.read(contentUri)
+            val dto = snap?.let {
+                ExifDataDto(
+                    cameraMake = it.cameraMake,
+                    cameraModel = it.cameraModel,
+                    takenAtMs = it.takenAtMs,
+                    iso = it.iso?.toLong(),
+                    aperture = it.aperture,
+                    shutterSpeed = it.shutterSpeed,
+                    focalLengthMm = it.focalLengthMm,
+                    orientationDeg = it.orientationDeg?.toLong(),
+                    colorSpace = it.colorSpace,
+                    gpsLatitude = it.gpsLatitude,
+                    gpsLongitude = it.gpsLongitude,
+                )
+            }
+            mainHandler.post { callback(Result.success(dto)) }
+        }
+    }
+
+    override fun getThumbnailCacheSizeBytes(callback: (Result<Long>) -> Unit) {
+        workerExecutor.execute {
+            val bytes = thumbnailCache.getCacheSizeBytes()
+            mainHandler.post { callback(Result.success(bytes)) }
+        }
+    }
+
+    override fun clearThumbnailCache(callback: (Result<Unit>) -> Unit) {
+        workerExecutor.execute {
+            thumbnailCache.clearCache()
+            mainHandler.post { callback(Result.success(Unit)) }
+        }
+    }
+
+    override fun openWithSystem(contentUri: String, mimeType: String): Boolean =
+        safFileManager.openWithSystem(contentUri, mimeType)
+
+    override fun shareContentUris(
+        uris: List<String>,
+        mimeType: String,
+        title: String?,
+    ): Boolean = safFileManager.shareContentUris(uris, mimeType, title)
+
+    override fun pickSafFolder(callback: (Result<SafFolderDto?>) -> Unit) {
+        safFileManager.pickSafFolder { folder ->
+            callback(
+                Result.success(
+                    folder?.let {
+                        SafFolderDto(
+                            uri = it.uri,
+                            displayName = it.displayName,
+                            canWrite = it.canWrite,
+                            persistedAtMs = it.persistedAtMs,
+                        )
+                    },
+                ),
+            )
+        }
+    }
+
+    override fun getGrantedSafFolders(): List<SafFolderDto> {
+        return safFileManager.getGrantedSafFolders().map {
+            SafFolderDto(
+                uri = it.uri,
+                displayName = it.displayName,
+                canWrite = it.canWrite,
+                persistedAtMs = it.persistedAtMs,
+            )
+        }
+    }
+
+    override fun revokeSafFolder(treeUri: String) = safFileManager.revokeSafFolder(treeUri)
+
+    override fun listSafDirectory(
+        treeUri: String,
+        parentDocumentUri: String?,
+        callback: (Result<List<SafEntryDto>>) -> Unit,
+    ) {
+        workerExecutor.execute {
+            val entries = safFileManager.listSafDirectory(treeUri, parentDocumentUri).map {
+                SafEntryDto(
+                    uri = it.uri,
+                    name = it.name,
+                    mimeType = it.mimeType,
+                    isDirectory = it.isDirectory,
+                    sizeBytes = it.sizeBytes,
+                    lastModifiedMs = it.lastModifiedMs,
+                )
+            }
+            mainHandler.post { callback(Result.success(entries)) }
+        }
+    }
+
+    override fun deleteMediaUris(contentUris: List<String>, callback: (Result<Boolean>) -> Unit) {
+        safFileManager.deleteMediaUris(contentUris) { ok ->
+            callback(Result.success(ok))
+        }
+    }
+
+    override fun deleteSafDocument(documentUri: String, callback: (Result<Boolean>) -> Unit) {
+        workerExecutor.execute {
+            val ok = safFileManager.deleteSafDocument(documentUri)
+            mainHandler.post { callback(Result.success(ok)) }
+        }
+    }
+
+    override fun renameSafDocument(
+        documentUri: String,
+        newName: String,
+        callback: (Result<String?>) -> Unit,
+    ) {
+        workerExecutor.execute {
+            val renamed = safFileManager.renameSafDocument(documentUri, newName)
+            mainHandler.post { callback(Result.success(renamed)) }
+        }
+    }
+
+    override fun createSafFolder(
+        parentDocumentUri: String,
+        name: String,
+        callback: (Result<String?>) -> Unit,
+    ) {
+        workerExecutor.execute {
+            val created = safFileManager.createSafFolder(parentDocumentUri, name)
+            mainHandler.post { callback(Result.success(created)) }
+        }
+    }
+
+    override fun copySafDocument(
+        sourceUri: String,
+        destinationFolderUri: String,
+        displayName: String,
+        mimeType: String,
+        callback: (Result<String?>) -> Unit,
+    ) {
+        workerExecutor.execute {
+            val copied = safFileManager.copySafDocument(
+                sourceUri,
+                destinationFolderUri,
+                displayName,
+                mimeType,
+            )
+            mainHandler.post { callback(Result.success(copied)) }
+        }
+    }
+
+    override fun moveSafDocument(
+        sourceUri: String,
+        destinationFolderUri: String,
+        displayName: String,
+        mimeType: String,
+        callback: (Result<String?>) -> Unit,
+    ) {
+        workerExecutor.execute {
+            val moved = safFileManager.moveSafDocument(
+                sourceUri,
+                destinationFolderUri,
+                displayName,
+                mimeType,
+            )
+            mainHandler.post { callback(Result.success(moved)) }
+        }
+    }
+
+    override fun getCloudConfigurationStatus(): CloudConfigStatusDto {
+        val oauthConfigured = BuildConfig.GOOGLE_OAUTH_CLIENT_ID.isNotBlank()
+        val message = if (oauthConfigured) {
+            "OAuth client ID configured. Drive/YouTube account flows activate in the Cloud phase."
+        } else {
+            "GOOGLE_OAUTH_CLIENT_ID is not configured in this build. " +
+                "Configure Google Cloud Console credentials per docs/API_CONFIGURATION.md before connecting accounts."
+        }
+        return CloudConfigStatusDto(
+            googleOAuthConfigured = oauthConfigured,
+            castSdkIntegrated = false,
+            message = message,
+        )
+    }
+
+    fun dispose() {
+        observer.stop()
+        indexer.shutdown()
+        workerExecutor.shutdownNow()
+    }
+}
+
+class ConnectivityEventHandler(context: Context) : EventChannel.StreamHandler {
+    private val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var sink: EventChannel.EventSink? = null
+    private var registered = false
+
+    private val callback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = pushState()
+        override fun onLost(network: Network) = pushState()
+        override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = pushState()
+    }
+
+    override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+        sink = events
+        pushState()
+        if (!registered && cm != null) {
+            runCatching {
+                cm.registerDefaultNetworkCallback(callback)
+                registered = true
+            }
+        }
+    }
+
+    override fun onCancel(arguments: Any?) {
+        sink = null
+        if (registered && cm != null) {
+            runCatching { cm.unregisterNetworkCallback(callback) }
+            registered = false
+        }
+    }
+
+    private fun pushState() {
+        val network = cm?.activeNetwork
+        val caps = network?.let { cm.getNetworkCapabilities(it) }
+        val connected = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        val wifi = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        mainHandler.post {
+            sink?.success(mapOf("connected" to connected, "wifi" to wifi))
+        }
+    }
+}
+
+object SystemEventChannels {
+    const val SCAN_EVENTS = "dev.personal.mediahub/media_scan_events"
+    const val CHANGE_EVENTS = "dev.personal.mediahub/media_change_events"
+    const val PERMISSION_EVENTS = "dev.personal.mediahub/permission_events"
+    const val CONNECTIVITY_EVENTS = "dev.personal.mediahub/connectivity_events"
+
+    fun createSimpleStreamHandler(
+        onSinkChanged: (EventChannel.EventSink?) -> Unit,
+    ): EventChannel.StreamHandler = object : EventChannel.StreamHandler {
+        override fun onListen(arguments: Any?, events: EventChannel.EventSink?) = onSinkChanged(events)
+        override fun onCancel(arguments: Any?) = onSinkChanged(null)
+    }
+
+    fun registerEventChannel(
+        messenger: BinaryMessenger,
+        name: String,
+        handler: EventChannel.StreamHandler,
+    ) {
+        EventChannel(messenger, name).setStreamHandler(handler)
+    }
+}

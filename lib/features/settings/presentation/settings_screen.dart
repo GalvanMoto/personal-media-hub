@@ -6,176 +6,335 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/di/providers.dart';
+import '../../../core/platform/generated/system_api.g.dart';
 import '../../../core/router/app_routes.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/models/app_preferences.dart';
 import '../../../shared/widgets/media_card.dart';
-import '../../../shared/widgets/section_header.dart';
 
-const List<String> _tabLabels = ['Home', 'Videos', 'Music', 'Photos', 'Browse'];
-
-/// Complete Settings Hub with real Drift-persisted preferences and sub-screens
-/// covering General, Video, Audio, Library, Cloud, Casting, Storage, and About.
+/// Persisted real Settings screen.
+/// ONLY live, operational preferences backed by Drift SQLite and real Android APIs
+/// are exposed — zero dead switches or placeholder sections.
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
+  String _tabLabel(int index) => switch (index) {
+        1 => 'Videos',
+        2 => 'Music',
+        3 => 'Photos',
+        4 => 'Browse',
+        _ => 'Home',
+      };
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final prefs = ref.watch(appPreferencesProvider).asData?.value ?? const AppPreferences();
-    final notifier = ref.read(appPreferencesProvider.notifier);
     final surfaces = context.surfaces;
     final textTheme = Theme.of(context).textTheme;
+    final prefs = ref.watch(appPreferencesProvider).asData?.value ?? const AppPreferences();
+    final diagnostics = ref.watch(deviceDiagnosticsProvider).asData?.value;
+    final perms = ref.watch(permissionsProvider).asData?.value;
+    final notifPerm = perms?.where((p) => p.key == 'notifications').firstOrNull;
+    final notifStatusLabel = switch (notifPerm?.status) {
+      PermissionStatusDto.granted => 'Enabled',
+      PermissionStatusDto.restricted => 'Blocked by system',
+      PermissionStatusDto.permanentlyDenied => 'Permanently denied',
+      PermissionStatusDto.denied => 'Denied',
+      PermissionStatusDto.notRequested => 'Not requested',
+      _ => 'Unknown',
+    };
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: ListView(
         padding: AppSpacing.screenPadding,
         children: [
-          const SectionHeader(title: 'General'),
+          const _SectionLabel('General'),
           MediaCard(
-            padding: const EdgeInsets.all(AppSpacing.xs),
+            padding: const EdgeInsets.all(AppSpacing.md),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.xs,
-                    AppSpacing.xs,
-                    AppSpacing.xs,
-                    AppSpacing.xxs,
-                  ),
-                  child: Text('Theme', style: textTheme.titleSmall),
+                Text(
+                  'Theme',
+                  style: textTheme.titleSmall!.copyWith(color: surfaces.textPrimary),
                 ),
-                ...AppThemePreset.values.map((preset) {
-                  final selected = prefs.themePreset == preset;
-                  final subtitle = switch (preset) {
-                    AppThemePreset.amoled => 'True #000000 black for OLED panels',
-                    AppThemePreset.dark => 'Deep charcoal layered surfaces',
-                    AppThemePreset.light => 'Crisp daylight light theme',
-                  };
-                  return ListTile(
-                    dense: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-                    shape: const RoundedRectangleBorder(borderRadius: AppSpacing.borderRadiusMd),
-                    leading: Icon(
-                      selected
-                          ? Icons.radio_button_checked_rounded
-                          : Icons.radio_button_off_rounded,
-                      color: selected ? surfaces.accent : surfaces.textTertiary,
-                    ),
-                    title: Text(preset.label, style: textTheme.bodyLarge),
-                    subtitle: Text(subtitle, style: textTheme.bodySmall),
-                    onTap: () => unawaited(notifier.setThemePreset(preset)),
-                  );
-                }),
+                const SizedBox(height: AppSpacing.xs),
+                Wrap(
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xs,
+                  children: AppThemePreset.values.map((preset) {
+                    final selected = prefs.themePreset == preset;
+                    return ChoiceChip(
+                      label: Text(preset.label),
+                      selected: selected,
+                      onSelected: (_) => unawaited(
+                        ref.read(appPreferencesProvider.notifier).setThemePreset(preset),
+                      ),
+                    );
+                  }).toList(growable: false),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  'Accent Color',
+                  style: textTheme.titleSmall!.copyWith(color: surfaces.textPrimary),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.xs,
+                  children: AppAccentColor.values.map((color) {
+                    final selected = prefs.accentColor == color;
+                    final swatch = prefs.themePreset.isDark ? color.darkColor : color.lightColor;
+                    return InkWell(
+                      borderRadius: const BorderRadius.all(Radius.circular(AppSpacing.radiusPill)),
+                      onTap: () => unawaited(
+                        ref.read(appPreferencesProvider.notifier).setAccentColor(color),
+                      ),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          borderRadius: const BorderRadius.all(
+                            Radius.circular(AppSpacing.radiusPill),
+                          ),
+                          border: Border.all(
+                            color: selected ? swatch : surfaces.borderSubtle,
+                            width: selected ? 1.8 : 1,
+                          ),
+                          color: selected ? swatch.withValues(alpha: 0.14) : Colors.transparent,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 12,
+                              height: 12,
+                              decoration: BoxDecoration(color: swatch, shape: BoxShape.circle),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              color.label,
+                              style: textTheme.labelMedium!.copyWith(
+                                color: selected ? surfaces.textPrimary : surfaces.textSecondary,
+                                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList(growable: false),
+                ),
+                const SizedBox(height: AppSpacing.sm),
                 const Divider(),
                 ListTile(
+                  contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.language_rounded, color: surfaces.textSecondary),
                   title: const Text('Language'),
-                  subtitle: Text(prefs.languageCode == 'system' ? 'Follow system' : 'English'),
-                  trailing: Icon(Icons.chevron_right_rounded, color: surfaces.textTertiary),
-                  onTap: () => _pickStringOption(
-                    context,
-                    title: 'Language',
-                    current: prefs.languageCode,
-                    options: const {'system': 'Follow system', 'en': 'English'},
-                    onSelected: (v) => unawaited(notifier.setLanguageCode(v)),
+                  subtitle: Text(prefs.languageCode == 'en' ? 'English' : 'Follow system'),
+                  trailing: DropdownButton<String>(
+                    value: prefs.languageCode == 'en' ? 'en' : 'system',
+                    underline: const SizedBox.shrink(),
+                    items: const [
+                      DropdownMenuItem(value: 'system', child: Text('System')),
+                      DropdownMenuItem(value: 'en', child: Text('English')),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) {
+                        unawaited(ref.read(appPreferencesProvider.notifier).setLanguageCode(value));
+                      }
+                    },
                   ),
                 ),
                 ListTile(
-                  leading: Icon(Icons.home_outlined, color: surfaces.textSecondary),
-                  title: const Text('Default landing tab'),
-                  subtitle: Text(_tabLabels[prefs.defaultTabIndex.clamp(0, 4)]),
-                  trailing: Icon(Icons.chevron_right_rounded, color: surfaces.textTertiary),
-                  onTap: () => _pickStringOption(
-                    context,
-                    title: 'Default landing tab',
-                    current: '${prefs.defaultTabIndex}',
-                    options: {
-                      for (var i = 0; i < _tabLabels.length; i++) '$i': _tabLabels[i],
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.tab_rounded, color: surfaces.textSecondary),
+                  title: const Text('Default Landing Tab'),
+                  subtitle: Text('Opens ${_tabLabel(prefs.defaultTabIndex)} on launch'),
+                  trailing: DropdownButton<int>(
+                    value: prefs.defaultTabIndex.clamp(0, 4),
+                    underline: const SizedBox.shrink(),
+                    items: const [
+                      DropdownMenuItem(value: 0, child: Text('Home')),
+                      DropdownMenuItem(value: 1, child: Text('Videos')),
+                      DropdownMenuItem(value: 2, child: Text('Music')),
+                      DropdownMenuItem(value: 3, child: Text('Photos')),
+                      DropdownMenuItem(value: 4, child: Text('Browse')),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) {
+                        unawaited(
+                          ref.read(appPreferencesProvider.notifier).setDefaultTabIndex(value),
+                        );
+                      }
                     },
-                    onSelected: (v) => unawaited(notifier.setDefaultTabIndex(int.parse(v))),
                   ),
                 ),
                 SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
                   secondary: Icon(Icons.animation_rounded, color: surfaces.textSecondary),
                   title: const Text('Animations'),
-                  subtitle: const Text('Also respects OS reduced-motion setting'),
+                  subtitle: const Text('Smooth tab & card transitions'),
                   value: prefs.animationsEnabled,
-                  onChanged: (v) => unawaited(notifier.setAnimationsEnabled(v)),
+                  onChanged: (v) => unawaited(
+                    ref.read(appPreferencesProvider.notifier).setAnimationsEnabled(v),
+                  ),
                 ),
                 SwitchListTile(
-                  secondary: Icon(Icons.visibility_outlined, color: surfaces.warning),
-                  title: const Text('UI Preview Data'),
-                  subtitle: const Text('Isolated sample items only (never mixed with real files)'),
-                  value: prefs.previewDataEnabled,
-                  onChanged: (v) => unawaited(notifier.setPreviewDataEnabled(v)),
+                  contentPadding: EdgeInsets.zero,
+                  secondary: Icon(Icons.vibration_rounded, color: surfaces.textSecondary),
+                  title: const Text('Haptic Feedback'),
+                  subtitle: const Text('Subtle selection click on tab changes'),
+                  value: prefs.hapticsEnabled,
+                  onChanged: (v) => unawaited(
+                    ref.read(appPreferencesProvider.notifier).setHapticsEnabled(v),
+                  ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: AppSpacing.lg),
-          const SectionHeader(title: 'Preferences'),
+          const SizedBox(height: AppSpacing.md),
+
+          const _SectionLabel('Library & Sync'),
           MediaCard(
-            padding: const EdgeInsets.all(AppSpacing.xs),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
             child: Column(
               children: [
-                _SettingsLinkTile(
-                  icon: Icons.movie_outlined,
-                  title: 'Video',
-                  subtitle: 'Speed ${prefs.defaultVideoSpeed}× · Zoom ${prefs.defaultZoomMode} · Subtitles',
-                  onTap: () => context.push(AppRoutes.settingsVideo),
-                ),
-                _SettingsLinkTile(
-                  icon: Icons.music_note_outlined,
-                  title: 'Audio',
-                  subtitle: 'Crossfade ${prefs.audioCrossfadeSeconds}s · Background playback · Sleep timer',
-                  onTap: () => context.push(AppRoutes.settingsAudio),
-                ),
-                _SettingsLinkTile(
-                  icon: Icons.folder_outlined,
-                  title: 'Library',
-                  subtitle: 'Scanning rules, folders, thumbnail quality & cache',
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+                  leading: Icon(Icons.perm_media_outlined, color: surfaces.accent),
+                  title: const Text('Library & Indexing'),
+                  subtitle: Text(
+                    'Auto-scan ${prefs.autoScanEnabled ? 'on' : 'off'} · '
+                    'Thumbnails: ${prefs.thumbnailQuality == 'high' ? 'High (512 px)' : 'Balanced (320 px)'}',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => context.push(AppRoutes.settingsLibrary),
                 ),
-                _SettingsLinkTile(
-                  icon: Icons.cloud_outlined,
-                  title: 'Cloud',
-                  subtitle: 'Google Drive & YouTube (not connected)',
-                  onTap: () => context.push(AppRoutes.settingsCloud),
-                ),
-                _SettingsLinkTile(
-                  icon: Icons.cast_rounded,
-                  title: 'Casting',
-                  subtitle: 'Google Cast & DLNA/UPnP preferences',
-                  onTap: () => context.push(AppRoutes.settingsCasting),
-                ),
-                _SettingsLinkTile(
-                  icon: Icons.storage_rounded,
-                  title: 'Storage',
-                  subtitle: 'Device storage telemetry, database size & cache',
-                  onTap: () => context.push(AppRoutes.settingsStorage),
+                const Divider(),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+                  leading: Icon(Icons.find_replace_rounded, color: surfaces.warning),
+                  title: const Text('Potential Duplicates'),
+                  subtitle: const Text('Same filename and byte size across MediaStore'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push(AppRoutes.settingsDuplicates),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: AppSpacing.lg),
-          const SectionHeader(title: 'About & System'),
+          const SizedBox(height: AppSpacing.md),
+
+          const _SectionLabel('Notifications'),
           MediaCard(
-            padding: const EdgeInsets.all(AppSpacing.xs),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
             child: Column(
               children: [
-                _SettingsLinkTile(
-                  icon: Icons.memory_rounded,
-                  title: 'Device Diagnostics',
-                  subtitle: 'Live ColorOS, HDR, codecs, audio routes & permissions',
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+                  leading: Icon(Icons.notifications_outlined, color: surfaces.info),
+                  title: const Text('System Notification Status'),
+                  subtitle: Text(notifStatusLabel),
+                  trailing: TextButton(
+                    onPressed: () => unawaited(
+                      ref.read(systemPlatformServiceProvider).openNotificationSettings(),
+                    ),
+                    child: const Text('Manage'),
+                  ),
+                ),
+                const Divider(),
+                SwitchListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+                  secondary: Icon(Icons.sync_rounded, color: surfaces.textSecondary),
+                  title: const Text('Scan Progress Notification'),
+                  subtitle: const Text('Real MediaStore indexing progress in status shade'),
+                  value: prefs.scanNotificationsEnabled,
+                  onChanged: (v) => unawaited(
+                    ref.read(appPreferencesProvider.notifier).setScanNotificationsEnabled(v),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+
+          const _SectionLabel('System'),
+          MediaCard(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+            child: Column(
+              children: [
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+                  leading: Icon(Icons.shield_outlined, color: surfaces.success),
+                  title: const Text('Permissions'),
+                  subtitle: const Text('Media, notifications, nearby Wi-Fi, Bluetooth'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push(AppRoutes.settingsPermissions),
+                ),
+                if (diagnostics?.isOplusFamily == true) ...[
+                  const Divider(),
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+                    leading: Icon(Icons.battery_saver_rounded, color: surfaces.warning),
+                    title: const Text('ColorOS / OPPO Background Guide'),
+                    subtitle: Text(
+                      diagnostics?.colorOsVersion != null
+                          ? 'Detected ColorOS ${diagnostics!.colorOsVersion}'
+                          : 'Device-specific battery & notification checklist',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => context.push(AppRoutes.settingsColorOs),
+                  ),
+                ],
+                const Divider(),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+                  leading: Icon(Icons.cloud_outlined, color: surfaces.textSecondary),
+                  title: const Text('Cloud & Casting Status'),
+                  subtitle: const Text('Live BuildConfig OAuth & Cast SDK check'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push(AppRoutes.settingsCloud),
+                ),
+                const Divider(),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+                  leading: Icon(Icons.storage_rounded, color: surfaces.accent),
+                  title: const Text('Storage & Cache'),
+                  subtitle: const Text('Device StatFs, indexed media, DB & cache'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push(AppRoutes.settingsStorage),
+                ),
+                const Divider(),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+                  leading: Icon(Icons.memory_rounded, color: surfaces.info),
+                  title: const Text('Device Diagnostics'),
+                  subtitle: Text(
+                    diagnostics != null
+                        ? '${diagnostics.manufacturer} ${diagnostics.model} · Android ${diagnostics.androidVersion}'
+                        : 'Live hardware codecs, HDR, display & audio outputs',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => context.push(AppRoutes.settingsDiagnostics),
                 ),
-                _SettingsLinkTile(
-                  icon: Icons.info_outline_rounded,
-                  title: 'About',
-                  subtitle: 'Version ${AppConstants.appVersion} · Licenses · Privacy',
+                if (diagnostics?.isOplusFamily != true) ...[
+                  const Divider(),
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+                    leading: Icon(Icons.battery_saver_rounded, color: surfaces.textSecondary),
+                    title: const Text('ColorOS / Battery Background Guide'),
+                    subtitle: const Text('Battery optimization status & manufacturer tips'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => context.push(AppRoutes.settingsColorOs),
+                  ),
+                ],
+                const Divider(),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+                  leading: Icon(Icons.info_outline_rounded, color: surfaces.textSecondary),
+                  title: const Text('About'),
+                  subtitle: const Text('Version ${AppConstants.appVersion} · Privacy & licenses'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => context.push(AppRoutes.settingsAbout),
                 ),
               ],
@@ -188,70 +347,22 @@ class SettingsScreen extends ConsumerWidget {
   }
 }
 
-class _SettingsLinkTile extends StatelessWidget {
-  const _SettingsLinkTile({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.label);
+  final String label;
 
   @override
   Widget build(BuildContext context) {
-    final surfaces = context.surfaces;
-    return ListTile(
-      leading: Icon(icon, color: surfaces.textSecondary),
-      title: Text(title),
-      subtitle: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
-      trailing: Icon(Icons.chevron_right_rounded, color: surfaces.textTertiary),
-      onTap: onTap,
+    return Padding(
+      padding: const EdgeInsets.only(left: 2, bottom: AppSpacing.xs),
+      child: Text(
+        label.toUpperCase(),
+        style: Theme.of(context).textTheme.labelSmall!.copyWith(
+              color: context.surfaces.textTertiary,
+              letterSpacing: 0.9,
+              fontWeight: FontWeight.w700,
+            ),
+      ),
     );
   }
-}
-
-Future<void> _pickStringOption(
-  BuildContext context, {
-  required String title,
-  required String current,
-  required Map<String, String> options,
-  required ValueChanged<String> onSelected,
-}) {
-  return showModalBottomSheet<void>(
-    context: context,
-    builder: (ctx) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(AppSpacing.md, 0, AppSpacing.md, AppSpacing.md),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: Theme.of(ctx).textTheme.titleLarge),
-            const SizedBox(height: AppSpacing.xs),
-            ...options.entries.map(
-              (entry) => ListTile(
-                leading: Icon(
-                  entry.key == current
-                      ? Icons.radio_button_checked_rounded
-                      : Icons.radio_button_off_rounded,
-                  color: entry.key == current
-                      ? ctx.surfaces.accent
-                      : ctx.surfaces.textTertiary,
-                ),
-                title: Text(entry.value),
-                onTap: () {
-                  onSelected(entry.key);
-                  Navigator.of(ctx).pop();
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
 }

@@ -21,14 +21,43 @@ enum AppThemePreset {
     return switch (raw) {
       'dark' => AppThemePreset.dark,
       'light' => AppThemePreset.light,
-      'amoled' => AppThemePreset.amoled,
       _ => AppThemePreset.amoled,
     };
   }
 }
 
-/// Complete surface, border, ink, and accent palette shared by custom components.
-/// Ensures seamless contrast across AMOLED Black, Dark Charcoal, and Light themes.
+/// Real user-selectable accent color applied live across the entire theme.
+enum AppAccentColor {
+  indigo('indigo', 'Indigo', Color(0xFF7B9CFF), Color(0xFF3355D4), Color(0xFF19233D), Color(0xFFE4EAFF)),
+  teal('teal', 'Teal', Color(0xFF45DFBF), Color(0xFF0B8A72), Color(0xFF0F2B27), Color(0xFFD7F3EC)),
+  amber('amber', 'Amber', Color(0xFFFBBF24), Color(0xFFB45309), Color(0xFF2B210B), Color(0xFFFEF3C7)),
+  rose('rose', 'Rose', Color(0xFFFB7185), Color(0xFFBE123C), Color(0xFF2F141A), Color(0xFFFFE4E6));
+
+  const AppAccentColor(
+    this.storageKey,
+    this.label,
+    this.darkColor,
+    this.lightColor,
+    this.darkContainer,
+    this.lightContainer,
+  );
+
+  final String storageKey;
+  final String label;
+  final Color darkColor;
+  final Color lightColor;
+  final Color darkContainer;
+  final Color lightContainer;
+
+  static AppAccentColor fromStorageKey(String? raw) {
+    return AppAccentColor.values.firstWhere(
+      (e) => e.storageKey == raw,
+      orElse: () => AppAccentColor.indigo,
+    );
+  }
+}
+
+/// Complete surface, border, ink, and accent palette shared by all components.
 @immutable
 class AppSurfacePalette extends ThemeExtension<AppSurfacePalette> {
   const AppSurfacePalette({
@@ -244,12 +273,20 @@ class AppSurfacePalette extends ThemeExtension<AppSurfacePalette> {
 }
 
 abstract final class AppTheme {
-  static ThemeData build(AppThemePreset preset) {
-    final palette = switch (preset) {
+  static ThemeData build(
+    AppThemePreset preset, {
+    AppAccentColor accent = AppAccentColor.indigo,
+  }) {
+    final basePalette = switch (preset) {
       AppThemePreset.amoled => AppSurfacePalette.amoled,
       AppThemePreset.dark => AppSurfacePalette.dark,
       AppThemePreset.light => AppSurfacePalette.light,
     };
+    final palette = basePalette.copyWith(
+      accent: preset.isDark ? accent.darkColor : accent.lightColor,
+      accentContainer: preset.isDark ? accent.darkContainer : accent.lightContainer,
+      onAccent: preset.isDark ? const Color(0xFF0A0F1F) : Colors.white,
+    );
     final brightness = preset.isDark ? Brightness.dark : Brightness.light;
 
     final colorScheme = ColorScheme(

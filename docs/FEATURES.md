@@ -1,163 +1,92 @@
 # Feature Status Tracker — Personal Media Hub
 
-Allowed statuses (per master spec):
+Allowed statuses:
 - `Not Started`
 - `In Progress`
 - `Implemented`
 - `Device Verified`
-- `Limited by Device`
-- `Blocked by Licensing/API`
+- `Blocked`
 
-> **Status Note (Phase 1 Complete — awaiting physical device install):** Foundation items implemented in code are marked `Implemented` (never `Device Verified` until tested on your physical Realme/OPPO phone). Media player, gallery, cloud, and casting modules remain `Not Started` intentionally.
+> **Zero Mock Data Policy:** All preview/mock layers (`lib/core/preview/`) and fake player widgets (`MiniPlayer`, `QueueBottomSheet`) were permanently removed in Phase 2 (Real Data & System Integration). Every value displayed originates from real Android APIs, Drift SQLite, `MediaStore`, `StatFs`, `ConnectivityManager`, or `BuildConfig`. Features remain `Implemented` (never `Device Verified`) until validated directly on physical hardware (`OPPO CPH2651`, `8XPBAEZ5AQSSHAUC`).
 
 ---
 
-## 0. Phase 1 & Phase 2 — Foundation & Application Shell
+## 0. Phase 1 & Phase 2 — Real Data, Permissions & Android System Integration
 
-| Feature | Status | Target Phase | Notes |
-| :--- | :--- | :--- | :--- |
-| Android-only Flutter project + modular `android/native/` layout | Implemented | P1 | `pubspec.yaml`, `minSdk 26`, `targetSdk 36`, no iOS |
-| AMOLED Black (default), Dark Charcoal & Light theme system | Implemented | P2 | Fully token-driven across all widgets; persisted in Drift |
-| 19+ reusable design system components (`MiniPlayer`, `VideoCard`, etc.) | Implemented | P2 | Reduced-motion & 48dp touch-target aware |
-| 5-tab responsive navigation shell (`Home`/`Videos`/`Music`/`Photos`/`Browse`) | Implemented | P2 | GoRouter 18 stateful shell, `PopScope` back-to-Home, `PageStorageKey` |
-| Home Dashboard (real `StatFs` storage + real unlinked service status) | Implemented | P2 | Empty by default; isolated **UI Preview Data** toggle |
-| Video Library UI (grid/list, sort, filter sheet, multi-select) | Implemented | P2 | Preview data only; MediaStore + Media3 arrive in P3 |
-| Music Library UI + persistent `MiniPlayer` + `QueueBottomSheet` | Implemented | P2 | UI-only session state; `MediaLibraryService` arrives in P3 |
-| Photos Gallery UI + Hero `PhotoViewerScreen` (`InteractiveViewer`) | Implemented | P2 | Preview data only; EXIF + lossless optimizer arrive in P4 |
-| Browse File Manager UI (roots, breadcrumbs, sort, action sheets) | Implemented | P2 | Mutations honestly marked Phase 4 (no fake FS writes) |
-| Global Search UI (categories, suggestions, persisted recent searches) | Implemented | P2 | Wired to empty/preview repos; FTS5 indexing arrives in P3 |
-| Settings Hub (8 sections + real SQLite persistence + temp cache clear) | Implemented | P2 | Includes live Device Diagnostics & open-source licenses |
-| Repository contracts + isolated preview layer (`lib/core/preview/`) | Implemented | P2 | Strictly separated from production empty/Drift repos |
-| Drift SQLite foundation (11 UUID entities, WAL, FK, migrations) | Implemented | P1 | Unchanged `schemaVersion = 1`; expanded preferences & tests |
-| Live native Kotlin `DeviceDiagnosticsProvider` via Pigeon | Device Verified | P1 | Verified on **OPPO `CPH2651` / Android 17 (API 37) / ColorOS `V17.0.0`** |
-| GitHub Actions Debug APK & Release Prep CI workflows | Implemented | P1 | `arm64-v8a` split + Pigeon + build_runner + analyze + test + 16 KB ELF check |
-| Physical Realme/OPPO device validation (Phase 2 UI Shell) | Device Verified | P2 | Verified on **OPPO `CPH2651`** (`8XPBAEZ5AQSSHAUC`): AMOLED/Charcoal/Light, 5 tabs, Preview, Diagnostics |
+| Feature | Status | Notes |
+| :--- | :--- | :--- |
+| Android-only Flutter + modular Kotlin (`:native:device`, `:native:permissions`, `:native:notifications`, `:native:storage`) | Implemented | `minSdk 26`, `targetSdk 36`, AGP `9.3.1`, Kotlin `2.4.20`, no iOS |
+| AMOLED Black (default), Dark Charcoal, Light themes + 4 live Accent Colors | Implemented | Persisted in Drift `app_settings` (`AppAccentColor`: Indigo/Teal/Amber/Rose) |
+| Centralized Android `PermissionManager` (API 26–37, partial visual API 34+, contextual requests, revocation detection) | Implemented | Tracks `granted`, `denied`, `permanentlyDenied`, `limitedAccess`, `restricted`, `notRequested`, `notApplicable` |
+| `PermissionsScreen` (grouped categories, rationale, Request, Open Settings, Refresh) | Implemented | Auto-refreshes on `AppLifecycleState.resumed` |
+| Real `MediaStoreIndexer` (Videos, Audio, Images; 100-row batches, cancel, `GENERATION_MODIFIED` incremental) | Implemented | Never loads full library in RAM; preserves `content://` URIs |
+| Drift SQLite v2 (`schemaVersion = 2`, `album_id`, new indexes, `MediaLibraryDao` transactions & tombstones) | Implemented | Unit-tested with in-memory SQLite |
+| Real-time `MediaStoreObserver` (`ContentObserver`, 1500 ms debounce, zero polling) | Implemented | Triggers incremental reconcile on external changes |
+| Native `ThumbnailCacheManager` (disk cache in `cacheDir/pmh_thumbnails` & `pmh_previews`) | Implemented | API 29+ `loadThumbnail`, API 28+ `ImageDecoder`, legacy fallbacks |
+| Real Android `AppNotificationManager` (channels `pmh_media_scan`, `pmh_uploads`, `pmh_playback`) | Implemented | Real ongoing scan progress/complete/error gated on `POST_NOTIFICATIONS` |
+| Live native Kotlin `DeviceDiagnosticsProvider` via Pigeon | Device Verified | Prior fields verified on **OPPO `CPH2651` / Android 17 (API 37) / ColorOS `V17.0.0`**; new battery/notification/network fields pending re-verify |
+| ColorOS / OPPO / Realme Background Guidance screen | Implemented | Reads live `isOplusFamily`, `colorOsVersion`, battery opt & notification status |
+| GitHub Actions Debug APK & Release Prep CI workflows | Implemented | Runs Pigeon (`device_diagnostics_api.dart` + `system_api.dart`), `build_runner`, analyze, test, arm64 APK |
 
 ## A. Home Dashboard
 
-| Feature | Status | Target Phase | Notes |
-| :--- | :--- | :--- | :--- |
-| Continue Watching | Not Started | P3 | Backed by `playback_state` |
-| Recently Played | Not Started | P3 | Backed by `playback_history` |
-| Recently Added | Not Started | P3 | MediaStore incremental scan |
-| Video / Music / Photos Quick Hubs | Not Started | P2–P3 | |
-| Favorites & Playlists sections | Not Started | P3 | |
-| Downloads / Offline Media section | Not Started | P3 | Queries `Download`/app offline folders |
-| Connected Devices / Recent Cast | Not Started | P6 | Backed by `cast_devices` |
-| Cloud Media summary (Drive/YouTube) | Not Started | P5 | Shows only when connected |
-| Quick Actions & Quick Folder access | Not Started | P2–P4 | |
-| Global media search (FTS5) | Not Started | P3 | Instant indexed search |
-| Storage usage breakdown | Not Started | P4 | Via `StorageStatsManager` / MediaStore sums |
-| Customizable dashboard layout | Not Started | P2 | Persisted in `app_settings` |
+| Feature | Status | Notes |
+| :--- | :--- | :--- |
+| Live Library Sync card (scan / cancel / observer badge / last scan timestamp) | Implemented | Wired directly to `mediaSyncProvider` & `MediaStoreObserver` |
+| Real Library counts & indexed sizes (Videos, Music, Photos, Folders, Favorites, Playlists) | Implemented | SQL aggregates via `MediaLibraryDao.watchStorageTotals()` |
+| Recently Added horizontal carousel (real MediaStore thumbnails + Open With) | Implemented | Ordered by `date_added_ms DESC` |
+| Live Network, Cloud (`BuildConfig`) & Casting status tiles | Implemented | Honest `Not configured` / `Unavailable` states |
+| Real Device Storage (`StatFs`) vs Indexed Media Size separation | Implemented | Clearly distinguishes OS partition vs indexed media |
+| Continue Watching / Recently Played | Not Started | Honest empty state until native Media3 playback engine phase |
 
-## B. Video Player
+## B. Video Library & Player
 
-| Feature | Status | Target Phase | Notes |
-| :--- | :--- | :--- | :--- |
-| Native `SurfaceView` player (Media3) | Not Started | P3 | Required for zero-copy HDR |
-| Play / Pause / Seek / Custom seek intervals | Not Started | P3 | |
-| Double-tap seek & gesture seek/volume/brightness | Not Started | P3 | |
-| Playback speed (0.25× – 4×) | Not Started | P3 | Pitch-preserving where audio track allows |
-| Frame stepping | Not Started | P3 | Forward precise; backward limited by GOP/engine |
-| Resume position / Auto-play next / Loop | Not Started | P3 | |
-| A-B Repeat & Sleep timer | Not Started | P3 | |
-| Lock controls / Zoom & fit / Portrait & landscape / Fullscreen | Not Started | P3 | |
-| Picture-in-Picture (PiP) | Not Started | P7 | API 26+; auto-enter API 31+ |
-| Multi-audio tracks & audio delay | Not Started | P3 | |
-| Subtitle picker & external SRT/ASS/SSA/WebVTT | Not Started | P3 | Complex ASS fidelity requires `libass` (`extended` flavor) |
-| Subtitle delay / font / size / color / position | Not Started | P3 | Plain text cues configurable; ASS overrides respect script |
-| Hardware / Software decoder toggle | Not Started | P3 | Runtime `MediaCodec` + optional LibVLC/FFmpeg fallback |
-| Live playback diagnostics overlay | Not Started | P3 | Codec, FPS, drops, HDR mode, audio path |
-| HDR10 / HDR10+ / HLG / Dolby Vision | Not Started | P7 | Hardware & display capability dependent |
-| AC3 / E-AC3 / Atmos / DTS / TrueHD passthrough | Not Started | P7 | Requires HDMI/eARC AVR sink; SW decode has patent/GPL constraints |
-| LibVLC / optional FFmpeg secondary engine | Not Started | P3/P7 | `extended` flavor |
+| Feature | Status | Notes |
+| :--- | :--- | :--- |
+| Real Video Library (MediaStore, grid/list, pagination, sort, search, folders, favorites) | Implemented | Multi-select Share & `MediaStore.createDeleteRequest` delete; Open With system player |
+| Native Media3 playback engine (`SurfaceView`, PiP, gestures, subtitles, HDR, decoders) | Not Started | Intentionally deferred until real library & permissions stabilize |
+| LibVLC secondary playback engine | Not Started | Planned behind playback abstraction |
 
-## C. Audio Player
+## C. Audio Library & Player
 
-| Feature | Status | Target Phase | Notes |
-| :--- | :--- | :--- | :--- |
-| Library (Albums, Artists, Genres, Folders) | Not Started | P3 | Paginated Drift queries |
-| Queue management, Playlists, Favorites, History | Not Started | P3 | |
-| Shuffle, Repeat, Sleep timer | Not Started | P3 | |
-| Gapless playback | Not Started | P3 | Native Media3 timeline |
-| Crossfade | Not Started | P3 | Dual-player ramp coordinator (experimental toggle) |
-| Equalizer, Bass boost, Virtualizer | Not Started | P7 | Runtime OEM support check required |
-| Background playback, Notification, Lock screen | Not Started | P3 | `MediaLibraryService` |
-| Bluetooth headset & headphone unplug handling | Not Started | P3 | `ACTION_AUDIO_BECOMING_NOISY` |
-| FLAC & lossless audio formats | Not Started | P3 | |
-| Embedded artwork & Lyrics (LRC / embedded) | Not Started | P3 | |
-| Audio metadata editing | Not Started | P3 | Uses SAF/MediaStore write requests on API 30+ |
-| Android Auto audio browsing | Not Started | P7 | Audio-only; requires Dev Mode for sideloaded testing |
+| Feature | Status | Notes |
+| :--- | :--- | :--- |
+| Real Audio Library (Songs, Albums, Artists, Genres, Playlists, Favorites) | Implemented | Real MediaStore tags & artwork; create/delete playlists in Drift; Open With & Share |
+| Native Media3 `MediaLibraryService` background audio playback, equalizer, queue, lyrics | Not Started | Intentionally deferred until playback engine phase |
 
-## D. Image & Photo Manager
+## D. Photo Gallery & Manager
 
-| Feature | Status | Target Phase | Notes |
-| :--- | :--- | :--- | :--- |
-| Grid & list layouts, Albums, Folders, Favorites, Search | Not Started | P4 | |
-| Zoom & pan viewer, Slideshow | Not Started | P4 | |
-| Image metadata & EXIF inspection | Not Started | P4 | Optional GPS redaction on share |
-| Rotation, Crop, Basic editing | Not Started | P4 | Non-destructive (never silently overwrite) |
-| Duplicate detection (exact & near perceptual) | Not Started | P4 | Lazy background hashing |
-| Multi-select, Bulk ops, Sharing | Not Started | P4 | |
-| JPEG, PNG, WebP, GIF support | Not Started | P4 | |
-| HEIC/HEIF, AVIF, RAW support | Not Started | P4 | Device/OS decoder dependent (AVIF native API 31+) |
-| Lossless optimization (PNG, WebP, JPEG Huffman, metadata strip) | Not Started | P4 | Before/after preview + savings + restore original |
+| Feature | Status | Notes |
+| :--- | :--- | :--- |
+| Real Photo Gallery (Timeline, Albums/Folders, Favorites, limited-access banner) | Implemented | Multi-select Share & `MediaStore.createDeleteRequest` delete |
+| Full-screen `PhotoViewerScreen` (downsampled native preview, zoom/pan, real `ExifInterface` sheet) | Implemented | Persists EXIF tags back to Drift `media_metadata` |
+| Non-destructive editing (crop, rotate, lossless optimization) | Not Started | Planned for later phase |
 
-## E. Google Drive Integration
+## E. File Manager (Browse)
 
-| Feature | Status | Target Phase | Notes |
-| :--- | :--- | :--- | :--- |
-| OAuth 2.0 Connect / Disconnect | Not Started | P5 | Keystore + Tink DataStore; minimum `drive.file` scope |
-| Browse folders (app-created / Picker-selected) | Not Started | P5 | Full-Drive scan needs restricted scope (not enabled by default) |
-| Upload / Download images, Create folder, Rename, Delete w/ confirm | Not Started | P5 | Optimize → compare → upload workflow |
-| Search files & Storage quota display | Not Started | P5 | |
-| Multi-file resumable upload queue, retry, background | Not Started | P5 | WorkManager + `sessionUri` persistence |
+| Feature | Status | Notes |
+| :--- | :--- | :--- |
+| Real SAF Folder Picker, persisted URI grants, revoke, breadcrumbs, list | Implemented | No `MANAGE_EXTERNAL_STORAGE` requested |
+| Real SAF Create Folder (root & nested), Rename, Copy, Move, Delete w/ confirm, Share, Open With | Implemented | Cleans up incomplete copy if stream write or move-source-delete fails |
+| MediaStore folder Include / Exclude switches | Implemented | Persisted in `media_folders.is_excluded` |
 
-## F. YouTube Integration
+## F. Search, Storage, Settings & Diagnostics
 
-| Feature | Status | Target Phase | Notes |
-| :--- | :--- | :--- | :--- |
-| Connect / Disconnect YouTube account | Not Started | P5 | OAuth 2.0 (`youtube.upload` + optional manage scope) |
-| Upload single / multiple local videos (resumable) | Not Started | P5 | Dedicated June 2026 bucket: 100 `videos.insert`/day |
-| **Private-by-default privacy guard** | Not Started | P5 | Enforced in Dart model, UI, and Kotlin payload |
-| Title, Description, Tags, Thumbnail, Playlist | Not Started | P5 | |
-| Queue, progress, retry, upload history, status | Not Started | P5 | |
-| Open in YouTube, edit metadata, explicit privacy change confirm | Not Started | P5 | Confirm dialog before `private` → `unlisted`/`public` |
-| YouTube video downloading | Blocked by Licensing/API | — | Explicitly prohibited by YouTube API policies |
+| Feature | Status | Notes |
+| :--- | :--- | :--- |
+| Debounced Global SQL Search (Videos, Audio, Photos, Folders, Playlists + recent queries) | Implemented | 220 ms debounce + generation cancellation token |
+| Real Storage Breakdown (Device `StatFs`, Indexed SUM, SQLite DB, Thumb Cache, Temp Files) | Implemented | Independent Clear Thumbnail Cache & Clear Temp Files actions |
+| Potential Duplicate Detection (`display_name` + `size_bytes`) | Implemented | Accessible from Settings → Potential Duplicates |
+| Real Persisted Settings (zero dead controls) | Implemented | Theme, Accent Color, Language, Default Tab, Animations, Haptics, Auto-scan, Thumb Quality, Scan Notifications |
+| Device Diagnostics screen (full hardware/OS/runtime/HDR/codecs/audio outputs) | Implemented | Updated with battery opt, notifications, network/Wi-Fi, Oplus flag |
 
-## G. Screen Casting & Device Connectivity
+## G. Cloud, Casting & Sharing
 
-| Feature | Status | Target Phase | Notes |
-| :--- | :--- | :--- | :--- |
-| Google Cast discovery, connect, playback/volume/queue | Not Started | P6 | Requires embedded LAN HTTP Range server |
-| DLNA / UPnP (`jUPnP 4.x`) discovery & cast | Not Started | P6 | Cast video/audio/images to compatible TVs |
-| Receiver codec compatibility pre-check | Not Started | P6 | Honest notice for MKV/DTS/ASS on Default Receiver |
-| Full phone screen mirroring | Not Started | P6 | Delegates to official `Settings.ACTION_CAST_SETTINGS` |
-| Wired external display (USB-C / HDMI Alt Mode) | Not Started | P6 | `DisplayManager` + `Presentation`; DRM/HDCP applies |
-
-## H. Android Sharing System
-
-| Feature | Status | Target Phase | Notes |
-| :--- | :--- | :--- | :--- |
-| Native Sharesheet (`ACTION_SEND` / `ACTION_SEND_MULTIPLE`) | Not Started | P6 | WhatsApp, Telegram, Gmail, Bluetooth, Quick Share, etc. |
-| `content://` URIs + MIME preservation + temp permissions | Not Started | P6 | Never exposes raw filesystem paths |
-| Copy / Save / Open with / Share link (cloud items) | Not Started | P6 | |
-
-## I. File Manager
-
-| Feature | Status | Target Phase | Notes |
-| :--- | :--- | :--- | :--- |
-| Browse internal storage, SD card, SAF directories | Not Started | P4 | No broad `MANAGE_EXTERNAL_STORAGE` by default |
-| Create folder, Rename, Move, Copy, Delete w/ confirm | Not Started | P4 | |
-| Multi-select, Info sheet, Sort/filter, Search | Not Started | P4 | |
-
-## J. Additional Features
-
-| Feature | Status | Target Phase | Notes |
-| :--- | :--- | :--- | :--- |
-| Dark mode & AMOLED black theme + custom accents | Not Started | P2 | |
-| Desktop mode / external display / floating window | Not Started | P7 | Freeform depends on Android OEM/user setting |
-| Home screen Now Playing widget | Not Started | P7 | Glance / AppWidgetProvider |
-| Backup/restore app settings (excludes OAuth tokens) | Not Started | P7 | JSON export via SAF |
-| Playlist import/export (M3U/M3U8) | Not Started | P3 | |
-| External keyboard shortcuts & Accessibility (TalkBack) | Not Started | P7 | |
+| Feature | Status | Notes |
+| :--- | :--- | :--- |
+| Native Android Sharesheet (`ACTION_SEND` / `ACTION_SEND_MULTIPLE` with `content://` + `ClipData`) | Implemented | Used across Videos, Music, Photos, PhotoViewer, Browse |
+| Native Open With (`ACTION_VIEW` + `FLAG_GRANT_READ_URI_PERMISSION`) | Implemented | Used across Home, Videos, Music, Photos, PhotoViewer, Browse, Search |
+| Google Drive OAuth, browsing & resumable uploads | Not Started | Build checks real `BuildConfig.GOOGLE_OAUTH_CLIENT_ID`; shows honest missing-config message |
+| YouTube OAuth & private-by-default uploads | Not Started | DB enforces `privacy_status = 'private'` default; no fake connected UI |
+| YouTube video downloading | Blocked | Explicitly prohibited by YouTube API Terms |
+| Google Cast / DLNA / External Display | Not Started | Honestly reported as `Unavailable` until SDK integration |

@@ -2,8 +2,8 @@
 
 Android-only personal media hub built with **Flutter (Dart)** and **native Android (Kotlin)** for local video/audio/photo playback, lossless image optimization, Google Drive image backup, private-by-default YouTube uploads, casting (Google Cast & DLNA/UPnP), Android Sharesheet sharing, and built-in file management.
 
-> **Current Stage:** Phase 2 — Premium UI/UX & Complete Application Shell (Complete — pending CI APK verification & physical phone review; Media3 playback engine NOT started yet).
-> **Target Device:** Realme / OPPO Android smartphone (ColorOS / realme UI — exact model & Android version TBD).
+> **Current Stage:** Phase 2 — Production UI, Real Data & Android System Integration (Code complete — pending CI debug APK & physical validation on OPPO `CPH2651`; Media3 playback engine NOT started yet).
+> **Target Device:** Physical **OPPO `CPH2651`** (`8XPBAEZ5AQSSHAUC`, Android 17 / API 37, ColorOS `V17.0.0`).
 > **Android Target:** `minSdk 26` (Android 8.0) · `targetSdk 36` / `compileSdk 36` (Android 16) · **Android ONLY (no iOS, no emulator required).**
 
 ---
@@ -35,7 +35,8 @@ Android-only personal media hub built with **Flutter (Dart)** and **native Andro
 │   ├── android-debug.yml          # Cloud CI: Pigeon, build_runner, analyze, test, arm64 debug APK
 │   └── android-release-prep.yml   # Manual release readiness check & dry-run
 ├── pigeons/
-│   └── device_diagnostics_api.dart
+│   ├── device_diagnostics_api.dart
+│   └── system_api.dart            # Permissions, MediaStore, Thumbnails, EXIF, SAF, Cloud config
 ├── lib/
 │   ├── app/                       # Bootstrap, ProviderScope, responsive NavigationBar/Rail shell
 │   ├── core/                      # Constants, theme, router, Drift DB, DI, errors, logging, Dio, Pigeon bridge
@@ -44,9 +45,11 @@ Android-only personal media hub built with **Flutter (Dart)** and **native Andro
 ├── android/
 │   ├── app/                       # Thin FlutterFragmentActivity shell + Manifest + resources
 │   └── native/
-│       ├── device/                # Real Kotlin Gradle library: DeviceDiagnosticsProvider
-│       ├── media/                 # PlaybackEngine contract (Media3 primary; LibVLC later)
-│       ├── storage/               # MediaIndexContract
+│       ├── device/                # Real Kotlin library: DeviceDiagnosticsProvider
+│       ├── permissions/           # Real Kotlin library: PermissionManager (API 26–37, API 34+ partial)
+│       ├── notifications/         # Real Kotlin library: AppNotificationManager (scan/upload/playback channels)
+│       ├── storage/               # Real Kotlin library: MediaStoreIndexer, ContentObserver, Thumbnails, EXIF, SAF
+│       ├── media/                 # PlaybackEngine contract (Media3 primary; LibVLC later — not started)
 │       ├── casting/               # CastControllerContract
 │       ├── background/            # BackgroundTaskContract
 │       └── sharing/               # SharingContract
@@ -79,10 +82,10 @@ See [docs/CI_CD.md](docs/CI_CD.md) for wireless debugging, uninstall, memory pro
 
 ---
 
-## What Works Right Now (Phase 2 UI Shell + Phase 1 Foundation)
-- Android-only Flutter app compiling via remote Linux CI (`arm64-v8a` debug APK).
-- **Three complete themes:** **AMOLED Black (`#000000`, default)**, **Dark Charcoal**, and **Light** — persisted locally in Drift SQLite.
-- **5-destination responsive shell** (`Home`, `Videos`, `Music`, `Photos`, `Browse`) with `AppBottomNavigation` / `NavigationRail`, preserved scroll positions, Android back-to-Home behavior, and shared persistent **`MiniPlayer`**.
-- **Complete UI screens:** Home Dashboard, Video Library (grid/list, sort, filter sheet, multi-select), Music Library (songs/albums/artists/genres/playlists/favorites + Queue sheet), Photos (timeline/albums/folders + Hero `InteractiveViewer` photo viewer), Browse (roots/breadcrumbs/sort/actions), Global Search (categories + persisted recent searches), and full Settings hub (`General`, `Video`, `Audio`, `Library`, `Cloud`, `Casting`, `Storage`, `Device Diagnostics`, `About`).
-- **Honest data boundaries:** Local media libraries default to empty until Phase 3 MediaStore indexing; an isolated **UI Preview Data** toggle exists strictly for layout inspection (never mixed with real media). Connected services (Google Drive, YouTube, Casting) always display real unlinked status, and Storage Overview reads real Android `StatFs` telemetry.
-- **Real native Kotlin `DeviceDiagnosticsProvider`** over **Pigeon** reading actual device model, Android API, ColorOS version (where exposed), display resolution/refresh/HDR caps, hardware decoders, audio outputs, storage, and permission statuses.
+## What Works Right Now (Phase 2 Real Data & System Integration)
+- **Zero mock/preview data, zero fake statuses, zero dead settings.**
+- **Three complete themes + 4 live accent colors:** **AMOLED Black (`#000000`, default)**, **Dark Charcoal**, and **Light** with Indigo/Teal/Amber/Rose accents persisted in Drift SQLite.
+- **Centralized Android `PermissionManager`:** API 26–37 granular permissions, API 34+ `READ_MEDIA_VISUAL_USER_SELECTED` partial visual access, contextual requests, revocation detection, automatic refresh on resume, and dedicated `PermissionsScreen`.
+- **Real `MediaStore` Library & Live Sync:** batched 100-row indexing (Videos, Audio, Images), cancellation, `GENERATION_MODIFIED` incremental cursors, debounced `ContentObserver` (no polling), Drift SQLite `schemaVersion = 2` persistence with tombstone reconciliation, disk-cached native thumbnails, and real `AppNotificationManager` progress notifications.
+- **Complete Real-Data Screens:** `HomeScreen` (real counts, recently added thumbnails, live `StatFs` storage, network/cloud/cast status), `VideosScreen`, `MusicScreen` (songs/albums/artists/genres/playlists/favorites), `PhotosScreen` + `PhotoViewerScreen` (zoom/pan + live `ExifInterface`), `BrowseScreen` (SAF trees, create folder, copy, move, rename, delete, share, open with, MediaStore folder include/exclude), `GlobalSearchScreen` (debounced SQL search), `StorageSettingsScreen` (device vs indexed vs DB vs thumb cache vs temp), `DuplicatesScreen`, `ColorOsGuidanceScreen`, `CloudSettingsScreen` (`BuildConfig.GOOGLE_OAUTH_CLIENT_ID`), and `DeviceDiagnosticsScreen`.
+- **Not Started Yet (honestly deferred):** Native Media3 playback engine, LibVLC, Google Drive/YouTube OAuth & uploads (gated on missing `GOOGLE_OAUTH_CLIENT_ID`), Google Cast / DLNA.

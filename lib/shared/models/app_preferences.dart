@@ -2,102 +2,74 @@ import 'package:flutter/foundation.dart';
 
 import '../../core/theme/app_theme.dart';
 
-/// Typed user preferences persisted locally inside Drift `app_settings`.
-///
-/// Only genuine preferences live here — never OAuth tokens or fictional cloud state.
+/// Persisted real preferences stored in Drift `app_settings`.
+/// ONLY settings that genuinely affect live behavior exist here.
 @immutable
 class AppPreferences {
   const AppPreferences({
     this.themePreset = AppThemePreset.amoled,
+    this.accentColor = AppAccentColor.indigo,
     this.defaultTabIndex = 0,
     this.animationsEnabled = true,
+    this.hapticsEnabled = true,
     this.languageCode = 'system',
-    this.previewDataEnabled = false,
-    this.defaultVideoSpeed = 1.0,
-    this.videoGesturesEnabled = true,
-    this.defaultZoomMode = 'fit',
-    this.resumePlaybackEnabled = true,
-    this.subtitlesEnabled = true,
-    this.subtitleSize = 'medium',
-    this.decoderPreference = 'auto',
-    this.audioCrossfadeSeconds = 0,
-    this.backgroundPlaybackEnabled = true,
-    this.sleepTimerMinutes = 0,
     this.autoScanEnabled = true,
     this.thumbnailQuality = 'balanced',
-    this.castAutoDiscoverEnabled = false,
-    this.defaultCastProtocol = 'auto',
+    this.scanNotificationsEnabled = true,
+    this.lastScanAtMs,
+    this.lastVideoGen,
+    this.lastAudioGen,
+    this.lastImageGen,
     this.recentSearches = const <String>[],
   });
 
   final AppThemePreset themePreset;
+  final AppAccentColor accentColor;
   final int defaultTabIndex;
   final bool animationsEnabled;
+  final bool hapticsEnabled;
   final String languageCode;
-  final bool previewDataEnabled;
-
-  final double defaultVideoSpeed;
-  final bool videoGesturesEnabled;
-  final String defaultZoomMode;
-  final bool resumePlaybackEnabled;
-  final bool subtitlesEnabled;
-  final String subtitleSize;
-  final String decoderPreference;
-
-  final int audioCrossfadeSeconds;
-  final bool backgroundPlaybackEnabled;
-  final int sleepTimerMinutes;
-
   final bool autoScanEnabled;
   final String thumbnailQuality;
-
-  final bool castAutoDiscoverEnabled;
-  final String defaultCastProtocol;
-
+  final bool scanNotificationsEnabled;
+  final int? lastScanAtMs;
+  final int? lastVideoGen;
+  final int? lastAudioGen;
+  final int? lastImageGen;
   final List<String> recentSearches;
+
+  int get thumbnailEdgePx => thumbnailQuality == 'high' ? 512 : 320;
 
   AppPreferences copyWith({
     AppThemePreset? themePreset,
+    AppAccentColor? accentColor,
     int? defaultTabIndex,
     bool? animationsEnabled,
+    bool? hapticsEnabled,
     String? languageCode,
-    bool? previewDataEnabled,
-    double? defaultVideoSpeed,
-    bool? videoGesturesEnabled,
-    String? defaultZoomMode,
-    bool? resumePlaybackEnabled,
-    bool? subtitlesEnabled,
-    String? subtitleSize,
-    String? decoderPreference,
-    int? audioCrossfadeSeconds,
-    bool? backgroundPlaybackEnabled,
-    int? sleepTimerMinutes,
     bool? autoScanEnabled,
     String? thumbnailQuality,
-    bool? castAutoDiscoverEnabled,
-    String? defaultCastProtocol,
+    bool? scanNotificationsEnabled,
+    int? lastScanAtMs,
+    int? lastVideoGen,
+    int? lastAudioGen,
+    int? lastImageGen,
     List<String>? recentSearches,
   }) {
     return AppPreferences(
       themePreset: themePreset ?? this.themePreset,
+      accentColor: accentColor ?? this.accentColor,
       defaultTabIndex: defaultTabIndex ?? this.defaultTabIndex,
       animationsEnabled: animationsEnabled ?? this.animationsEnabled,
+      hapticsEnabled: hapticsEnabled ?? this.hapticsEnabled,
       languageCode: languageCode ?? this.languageCode,
-      previewDataEnabled: previewDataEnabled ?? this.previewDataEnabled,
-      defaultVideoSpeed: defaultVideoSpeed ?? this.defaultVideoSpeed,
-      videoGesturesEnabled: videoGesturesEnabled ?? this.videoGesturesEnabled,
-      defaultZoomMode: defaultZoomMode ?? this.defaultZoomMode,
-      resumePlaybackEnabled: resumePlaybackEnabled ?? this.resumePlaybackEnabled,
-      subtitlesEnabled: subtitlesEnabled ?? this.subtitlesEnabled,
-      subtitleSize: subtitleSize ?? this.subtitleSize,
-      decoderPreference: decoderPreference ?? this.decoderPreference,
-      audioCrossfadeSeconds: audioCrossfadeSeconds ?? this.audioCrossfadeSeconds,
-      backgroundPlaybackEnabled: backgroundPlaybackEnabled ?? this.backgroundPlaybackEnabled,
-      sleepTimerMinutes: sleepTimerMinutes ?? this.sleepTimerMinutes,
       autoScanEnabled: autoScanEnabled ?? this.autoScanEnabled,
       thumbnailQuality: thumbnailQuality ?? this.thumbnailQuality,
-      castAutoDiscoverEnabled: castAutoDiscoverEnabled ?? this.castAutoDiscoverEnabled,
-      defaultCastProtocol: defaultCastProtocol ?? this.defaultCastProtocol,
+      scanNotificationsEnabled: scanNotificationsEnabled ?? this.scanNotificationsEnabled,
+      lastScanAtMs: lastScanAtMs ?? this.lastScanAtMs,
+      lastVideoGen: lastVideoGen ?? this.lastVideoGen,
+      lastAudioGen: lastAudioGen ?? this.lastAudioGen,
+      lastImageGen: lastImageGen ?? this.lastImageGen,
       recentSearches: recentSearches ?? this.recentSearches,
     );
   }
@@ -107,48 +79,36 @@ class AppPreferences {
     if (identical(this, other)) return true;
     return other is AppPreferences &&
         other.themePreset == themePreset &&
+        other.accentColor == accentColor &&
         other.defaultTabIndex == defaultTabIndex &&
         other.animationsEnabled == animationsEnabled &&
+        other.hapticsEnabled == hapticsEnabled &&
         other.languageCode == languageCode &&
-        other.previewDataEnabled == previewDataEnabled &&
-        other.defaultVideoSpeed == defaultVideoSpeed &&
-        other.videoGesturesEnabled == videoGesturesEnabled &&
-        other.defaultZoomMode == defaultZoomMode &&
-        other.resumePlaybackEnabled == resumePlaybackEnabled &&
-        other.subtitlesEnabled == subtitlesEnabled &&
-        other.subtitleSize == subtitleSize &&
-        other.decoderPreference == decoderPreference &&
-        other.audioCrossfadeSeconds == audioCrossfadeSeconds &&
-        other.backgroundPlaybackEnabled == backgroundPlaybackEnabled &&
-        other.sleepTimerMinutes == sleepTimerMinutes &&
         other.autoScanEnabled == autoScanEnabled &&
         other.thumbnailQuality == thumbnailQuality &&
-        other.castAutoDiscoverEnabled == castAutoDiscoverEnabled &&
-        other.defaultCastProtocol == defaultCastProtocol &&
+        other.scanNotificationsEnabled == scanNotificationsEnabled &&
+        other.lastScanAtMs == lastScanAtMs &&
+        other.lastVideoGen == lastVideoGen &&
+        other.lastAudioGen == lastAudioGen &&
+        other.lastImageGen == lastImageGen &&
         listEquals(other.recentSearches, recentSearches);
   }
 
   @override
   int get hashCode => Object.hash(
         themePreset,
+        accentColor,
         defaultTabIndex,
         animationsEnabled,
+        hapticsEnabled,
         languageCode,
-        previewDataEnabled,
-        defaultVideoSpeed,
-        videoGesturesEnabled,
-        defaultZoomMode,
-        resumePlaybackEnabled,
-        subtitlesEnabled,
-        subtitleSize,
-        decoderPreference,
-        audioCrossfadeSeconds,
-        backgroundPlaybackEnabled,
-        sleepTimerMinutes,
         autoScanEnabled,
         thumbnailQuality,
-        castAutoDiscoverEnabled,
-        defaultCastProtocol,
+        scanNotificationsEnabled,
+        lastScanAtMs,
+        lastVideoGen,
+        lastAudioGen,
+        lastImageGen,
         Object.hashAll(recentSearches),
       );
 }
