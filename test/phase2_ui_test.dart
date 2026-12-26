@@ -50,6 +50,12 @@ class _TestSystemPlatformService implements SystemPlatformService {
   _TestSystemPlatformService({required this.permissions});
 
   final List<PermissionEntryDto> permissions;
+  final StreamController<Map<Object?, Object?>> _scanController =
+      StreamController<Map<Object?, Object?>>.broadcast();
+
+  void dispose() {
+    unawaited(_scanController.close());
+  }
 
   @override
   Future<List<PermissionEntryDto>> getAllPermissionStatuses() async => permissions;
@@ -73,10 +79,26 @@ class _TestSystemPlatformService implements SystemPlatformService {
     int? lastVideoGen,
     int? lastAudioGen,
     int? lastImageGen,
-  }) async {}
+  }) async {
+    _scanController.add(<Object?, Object?>{
+      'type': 'completed',
+      'completedAtMs': 0,
+      'maxVideoGen': 0,
+      'maxAudioGen': 0,
+      'maxImageGen': 0,
+      'canReconcileVideo': false,
+      'canReconcileAudio': false,
+      'canReconcileImages': false,
+      'presentVideoUris': const <Object?>[],
+      'presentAudioUris': const <Object?>[],
+      'presentImageUris': const <Object?>[],
+    });
+  }
 
   @override
-  Future<void> cancelScan() async {}
+  Future<void> cancelScan() async {
+    _scanController.add(const <Object?, Object?>{'type': 'cancelled'});
+  }
 
   @override
   Future<void> startMediaObserver() async {}
@@ -182,7 +204,7 @@ class _TestSystemPlatformService implements SystemPlatformService {
       );
 
   @override
-  Stream<Map<Object?, Object?>> get scanEvents => const Stream.empty();
+  Stream<Map<Object?, Object?>> get scanEvents => _scanController.stream;
 
   @override
   Stream<Map<Object?, Object?>> get mediaChangeEvents => const Stream.empty();
@@ -234,14 +256,18 @@ List<PermissionEntryDto> _deniedPermissions() => <PermissionEntryDto>[
       ),
     ];
 
-Widget _buildTestApp(AppDatabase db, {List<PermissionEntryDto>? permissions}) {
+Widget _buildTestApp(
+  AppDatabase db, {
+  List<PermissionEntryDto>? permissions,
+  void Function(_TestSystemPlatformService service)? onServiceCreated,
+}) {
+  final service = _TestSystemPlatformService(permissions: permissions ?? _deniedPermissions());
+  onServiceCreated?.call(service);
   return ProviderScope(
     overrides: [
       appDatabaseProvider.overrideWithValue(db),
       deviceDiagnosticsServiceProvider.overrideWithValue(const _TestDiagnosticsService()),
-      systemPlatformServiceProvider.overrideWithValue(
-        _TestSystemPlatformService(permissions: permissions ?? _deniedPermissions()),
-      ),
+      systemPlatformServiceProvider.overrideWithValue(service),
     ],
     child: const PersonalMediaHubApp(),
   );
@@ -319,7 +345,11 @@ void main() {
         canRequestInApp: true,
       ),
     ];
-    await tester.pumpWidget(_buildTestApp(db, permissions: limited));
+    _TestSystemPlatformService? svc;
+    await tester.pumpWidget(
+      _buildTestApp(db, permissions: limited, onServiceCreated: (s) => svc = s),
+    );
+    addTearDown(() => svc?.dispose());
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Photos').last);
