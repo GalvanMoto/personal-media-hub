@@ -4,6 +4,18 @@ All notable changes are recorded here (Keep a Changelog format).
 
 ## [Unreleased]
 
+### Redesign for ColorOS 17 (2026-12-27)
+- New look: floating frosted navigation, solid cards with a soft contour edge, rounder corners, large titles that shrink while scrolling, press feedback with a little rebound, the phone's own system font.
+- "Match phone" is the new default theme: black at night, light by day, with the accent taken from the wallpaper (Android 12+).
+- Responsive: bottom bar on phones, side rail from 720 dp, labelled sidebar from 1200 dp; grids and settings gain columns with width. `test/layout_test.dart` checks every page at five sizes and three text sizes.
+- First run asks for videos, music and photos with one button, then scans. Refused access leads to Android settings.
+- Albums, artists and genres open their exact songs (genres used to open an empty list). Playlists can be opened, filled, emptied, renamed and deleted.
+- Hidden folders are now hidden everywhere: totals, recent files, music lists, favorites, playlists, search and duplicates.
+- Android back leaves selection, then the open album or folder, then returns to Home.
+- One delete confirmation instead of two on Android 11+; one is now asked on older versions. Every action reports its result.
+- The photo viewer swipes between photos, zooms on double-tap and can delete. Duplicates can be compared and deleted.
+- Removed from Home: the "Continue Watching" filler card, the connections list and the diagnostics button (the last two are in Settings). Removed the Language setting, which did nothing.
+
 ### Library scan fixes (2026-12-27)
 - A batch that fails to save no longer marks the scan as complete; the next scan retries those files.
 - Files hidden from incremental scans (e.g. after widening photo/video access) are detected and trigger one full rescan of that media type. Widening access in system settings now starts a scan on return when auto-scan is on.

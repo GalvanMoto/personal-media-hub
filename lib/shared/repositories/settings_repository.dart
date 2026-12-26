@@ -102,12 +102,12 @@ class DriftSettingsRepository implements SettingsRepository {
   Future<int> getDatabaseSchemaVersion() => _dao.checkSchemaVersion();
 
   AppThemePreset _decodeThemePreset(String? valueJson) {
-    if (valueJson == null) return AppThemePreset.amoled;
+    if (valueJson == null) return AppThemePreset.system;
     try {
       final decoded = jsonDecode(valueJson);
       return AppThemePreset.fromStorageKey(decoded is String ? decoded : null);
     } on FormatException {
-      return AppThemePreset.amoled;
+      return AppThemePreset.system;
     }
   }
 }

@@ -14,27 +14,41 @@ class PersonalMediaHubApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final themePreset = ref.watch(activeThemePresetProvider);
-    final accentColor = ref.watch(activeAccentColorProvider);
+    final theme = AppTheme.build(
+      ref.watch(activeThemePresetProvider),
+      accent: ref.watch(activeAccentColorProvider),
+      systemPalette: ref.watch(systemPaletteProvider).asData?.value,
+      platformBrightness: MediaQuery.platformBrightnessOf(context),
+    );
+    final animationsEnabled = ref.watch(animationsEnabledProvider);
     final router = ref.watch(appRouterProvider);
-    final overlayBrightness = themePreset.isDark ? Brightness.light : Brightness.dark;
+    final iconBrightness =
+        theme.brightness == Brightness.dark ? Brightness.light : Brightness.dark;
 
-    // Ensure reactive MediaStore observer attaches once app launches.
+    // Keeps the library in step with the phone's media from launch.
     ref.watch(mediaSyncProvider);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
         systemNavigationBarColor: Colors.transparent,
-        statusBarIconBrightness: overlayBrightness,
-        systemNavigationBarIconBrightness: overlayBrightness,
+        systemNavigationBarContrastEnforced: false,
+        statusBarIconBrightness: iconBrightness,
+        systemNavigationBarIconBrightness: iconBrightness,
       ),
       child: _AppLifecycleBridge(
         child: MaterialApp.router(
           title: AppConstants.appName,
           debugShowCheckedModeBanner: false,
-          theme: AppTheme.build(themePreset, accent: accentColor),
+          theme: theme,
           routerConfig: router,
+          // One place for the in-app Animations switch and Android's own setting.
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              disableAnimations: MediaQuery.disableAnimationsOf(context) || !animationsEnabled,
+            ),
+            child: child ?? const SizedBox.shrink(),
+          ),
         ),
       ),
     );
@@ -71,6 +85,8 @@ class _AppLifecycleBridgeState extends ConsumerState<_AppLifecycleBridge>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(ref.read(permissionsProvider.notifier).refresh());
+      // The wallpaper may have changed while the app was in the background.
+      ref.invalidate(systemPaletteProvider);
     }
   }
 

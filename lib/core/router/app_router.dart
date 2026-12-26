@@ -13,7 +13,6 @@ import '../../features/settings/presentation/permissions_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/settings/presentation/settings_subscreens.dart';
 import '../../features/videos/presentation/videos_screen.dart';
-import '../database/daos/media_library_dao.dart';
 import '../theme/app_motion.dart';
 import 'app_routes.dart';
 
@@ -33,7 +32,7 @@ CustomTransitionPage<T> _fadeSlidePage<T>({
         opacity: curved,
         child: SlideTransition(
           position: Tween<Offset>(
-            begin: const Offset(0, 0.03),
+            begin: const Offset(0.08, 0),
             end: Offset.zero,
           ).animate(curved),
           child: pageChild,
@@ -90,15 +89,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.photoViewer,
         pageBuilder: (_, state) {
           final extra = state.extra;
-          if (extra is IndexedMediaItem) {
+          if (extra is PhotoViewerArgs && extra.items.isNotEmpty) {
             return _fadeSlidePage<void>(
               state: state,
-              child: PhotoViewerScreen(item: extra),
+              child: PhotoViewerScreen(args: extra),
             );
           }
           return _fadeSlidePage<void>(
             state: state,
-            child: const Scaffold(body: Center(child: Text('No image selected.'))),
+            child: const Scaffold(body: Center(child: Text('This photo is no longer available.'))),
           );
         },
       ),

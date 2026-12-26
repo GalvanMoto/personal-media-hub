@@ -4,10 +4,12 @@ import 'app_colors.dart';
 import 'app_spacing.dart';
 import 'app_typography.dart';
 
-/// User-selectable visual surface preset (persisted in Drift `app_settings`).
+/// User-selectable surface preset (persisted in Drift `app_settings`).
 enum AppThemePreset {
-  amoled('amoled', 'AMOLED Black'),
-  dark('dark', 'Dark Charcoal'),
+  /// Follows the phone: true black at night, light by day.
+  system('system', 'Match phone'),
+  amoled('amoled', 'Black'),
+  dark('dark', 'Dark grey'),
   light('light', 'Light');
 
   const AppThemePreset(this.storageKey, this.label);
@@ -15,22 +17,58 @@ enum AppThemePreset {
   final String storageKey;
   final String label;
 
-  bool get isDark => this != AppThemePreset.light;
+  /// The concrete surface set to draw for the phone's current brightness.
+  AppThemePreset resolve(Brightness platformBrightness) {
+    if (this != AppThemePreset.system) return this;
+    return platformBrightness == Brightness.dark ? AppThemePreset.amoled : AppThemePreset.light;
+  }
 
   static AppThemePreset fromStorageKey(String? raw) {
-    return switch (raw) {
-      'dark' => AppThemePreset.dark,
-      'light' => AppThemePreset.light,
-      _ => AppThemePreset.amoled,
-    };
+    return AppThemePreset.values.firstWhere(
+      (e) => e.storageKey == raw,
+      orElse: () => AppThemePreset.system,
+    );
   }
 }
 
-/// Real user-selectable accent color applied live across the entire theme.
+/// Accent tones Android derives from the wallpaper (Android 12 and later).
+@immutable
+class SystemPalette {
+  const SystemPalette({
+    required this.darkAccent,
+    required this.onDarkAccent,
+    required this.darkContainer,
+    required this.lightAccent,
+    required this.lightContainer,
+  });
+
+  final Color darkAccent;
+  final Color onDarkAccent;
+  final Color darkContainer;
+  final Color lightAccent;
+  final Color lightContainer;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SystemPalette &&
+      other.darkAccent == darkAccent &&
+      other.onDarkAccent == onDarkAccent &&
+      other.darkContainer == darkContainer &&
+      other.lightAccent == lightAccent &&
+      other.lightContainer == lightContainer;
+
+  @override
+  int get hashCode =>
+      Object.hash(darkAccent, onDarkAccent, darkContainer, lightAccent, lightContainer);
+}
+
+/// Accent applied live across the theme.
 enum AppAccentColor {
+  /// Uses [SystemPalette] when the phone provides one; these blues are the fallback.
+  phone('phone', 'Wallpaper', Color(0xFF8DB8FF), Color(0xFF1F62D6), Color(0xFF17294A), Color(0xFFDFEAFF)),
   indigo('indigo', 'Indigo', Color(0xFF7B9CFF), Color(0xFF3355D4), Color(0xFF19233D), Color(0xFFE4EAFF)),
-  teal('teal', 'Teal', Color(0xFF45DFBF), Color(0xFF0B8A72), Color(0xFF0F2B27), Color(0xFFD7F3EC)),
-  amber('amber', 'Amber', Color(0xFFFBBF24), Color(0xFFB45309), Color(0xFF2B210B), Color(0xFFFEF3C7)),
+  teal('teal', 'Teal', Color(0xFF45DFBF), Color(0xFF0B7A65), Color(0xFF0F2B27), Color(0xFFD7F3EC)),
+  amber('amber', 'Amber', Color(0xFFFBBF24), Color(0xFFA64B07), Color(0xFF2B210B), Color(0xFFFEF3C7)),
   rose('rose', 'Rose', Color(0xFFFB7185), Color(0xFFBE123C), Color(0xFF2F141A), Color(0xFFFFE4E6));
 
   const AppAccentColor(
@@ -52,7 +90,7 @@ enum AppAccentColor {
   static AppAccentColor fromStorageKey(String? raw) {
     return AppAccentColor.values.firstWhere(
       (e) => e.storageKey == raw,
-      orElse: () => AppAccentColor.indigo,
+      orElse: () => AppAccentColor.phone,
     );
   }
 }
@@ -110,6 +148,12 @@ class AppSurfacePalette extends ThemeExtension<AppSurfacePalette> {
   final Color info;
   final Color infoContainer;
 
+  /// One hue per kind of media, used the same way on every screen.
+  Color get video => info;
+  Color get music => secondary;
+  Color get photo => success;
+  Color get folder => warning;
+
   static const AppSurfacePalette amoled = AppSurfacePalette(
     background: AppColors.amoledBackground,
     surface: AppColors.amoledSurface,
@@ -121,9 +165,9 @@ class AppSurfacePalette extends ThemeExtension<AppSurfacePalette> {
     textSecondary: AppColors.textSecondary,
     textTertiary: AppColors.textTertiary,
     textDisabled: AppColors.textDisabled,
-    accent: AppColors.primary,
+    accent: Color(0xFF8DB8FF),
     onAccent: Color(0xFF0A0F1F),
-    accentContainer: AppColors.primaryContainer,
+    accentContainer: Color(0xFF17294A),
     secondary: AppColors.secondary,
     secondaryContainer: AppColors.secondaryContainer,
     success: AppColors.success,
@@ -147,9 +191,9 @@ class AppSurfacePalette extends ThemeExtension<AppSurfacePalette> {
     textSecondary: AppColors.textSecondary,
     textTertiary: AppColors.textTertiary,
     textDisabled: AppColors.textDisabled,
-    accent: AppColors.primary,
+    accent: Color(0xFF8DB8FF),
     onAccent: Color(0xFF0A0F1F),
-    accentContainer: AppColors.primaryContainer,
+    accentContainer: Color(0xFF17294A),
     secondary: AppColors.secondary,
     secondaryContainer: AppColors.secondaryContainer,
     success: AppColors.success,
@@ -173,9 +217,9 @@ class AppSurfacePalette extends ThemeExtension<AppSurfacePalette> {
     textSecondary: AppColors.lightTextSecondary,
     textTertiary: AppColors.lightTextTertiary,
     textDisabled: AppColors.lightTextDisabled,
-    accent: AppColors.lightPrimary,
+    accent: Color(0xFF1F62D6),
     onAccent: Color(0xFFFFFFFF),
-    accentContainer: AppColors.lightPrimaryContainer,
+    accentContainer: Color(0xFFDFEAFF),
     secondary: AppColors.lightSecondary,
     secondaryContainer: AppColors.lightSecondaryContainer,
     success: AppColors.lightSuccess,
@@ -275,19 +319,30 @@ class AppSurfacePalette extends ThemeExtension<AppSurfacePalette> {
 abstract final class AppTheme {
   static ThemeData build(
     AppThemePreset preset, {
-    AppAccentColor accent = AppAccentColor.indigo,
+    AppAccentColor accent = AppAccentColor.phone,
+    SystemPalette? systemPalette,
+    Brightness platformBrightness = Brightness.dark,
   }) {
-    final basePalette = switch (preset) {
-      AppThemePreset.amoled => AppSurfacePalette.amoled,
+    final resolved = preset.resolve(platformBrightness);
+    final isDark = resolved != AppThemePreset.light;
+    final base = switch (resolved) {
+      AppThemePreset.system || AppThemePreset.amoled => AppSurfacePalette.amoled,
       AppThemePreset.dark => AppSurfacePalette.dark,
       AppThemePreset.light => AppSurfacePalette.light,
     };
-    final palette = basePalette.copyWith(
-      accent: preset.isDark ? accent.darkColor : accent.lightColor,
-      accentContainer: preset.isDark ? accent.darkContainer : accent.lightContainer,
-      onAccent: preset.isDark ? const Color(0xFF0A0F1F) : Colors.white,
-    );
-    final brightness = preset.isDark ? Brightness.dark : Brightness.light;
+    final wallpaper = accent == AppAccentColor.phone ? systemPalette : null;
+    final palette = isDark
+        ? base.copyWith(
+            accent: wallpaper?.darkAccent ?? accent.darkColor,
+            accentContainer: wallpaper?.darkContainer ?? accent.darkContainer,
+            onAccent: wallpaper?.onDarkAccent ?? const Color(0xFF0A0F1F),
+          )
+        : base.copyWith(
+            accent: wallpaper?.lightAccent ?? accent.lightColor,
+            accentContainer: wallpaper?.lightContainer ?? accent.lightContainer,
+            onAccent: Colors.white,
+          );
+    final brightness = isDark ? Brightness.dark : Brightness.light;
 
     final colorScheme = ColorScheme(
       brightness: brightness,
@@ -296,11 +351,11 @@ abstract final class AppTheme {
       primaryContainer: palette.accentContainer,
       onPrimaryContainer: palette.textPrimary,
       secondary: palette.secondary,
-      onSecondary: preset.isDark ? const Color(0xFF041D18) : Colors.white,
+      onSecondary: isDark ? const Color(0xFF17102E) : Colors.white,
       secondaryContainer: palette.secondaryContainer,
       onSecondaryContainer: palette.textPrimary,
       error: palette.error,
-      onError: preset.isDark ? const Color(0xFF2B0B0D) : Colors.white,
+      onError: isDark ? const Color(0xFF2B0B0D) : Colors.white,
       errorContainer: palette.errorContainer,
       onErrorContainer: palette.error,
       surface: palette.surface,
@@ -325,6 +380,8 @@ abstract final class AppTheme {
       useMaterial3: true,
       brightness: brightness,
       colorScheme: colorScheme,
+      fontFamily: AppTypography.fontFamily,
+      fontFamilyFallback: AppTypography.fontFamilyFallback,
       scaffoldBackgroundColor: palette.background,
       textTheme: textTheme,
       extensions: <ThemeExtension<dynamic>>[palette],
@@ -334,69 +391,52 @@ abstract final class AppTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        titleTextStyle: textTheme.headlineSmall,
-      ),
-      navigationRailTheme: NavigationRailThemeData(
-        backgroundColor: palette.surface,
-        indicatorColor: palette.accentContainer,
-        selectedIconTheme: IconThemeData(color: palette.accent, size: 22),
-        unselectedIconTheme: IconThemeData(color: palette.textTertiary, size: 22),
-        selectedLabelTextStyle: textTheme.labelSmall!.copyWith(color: palette.accent),
-        unselectedLabelTextStyle: textTheme.labelSmall!.copyWith(color: palette.textTertiary),
-      ),
-      bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: palette.surfaceElevated,
-        surfaceTintColor: Colors.transparent,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(AppSpacing.radiusXl)),
-        ),
-        showDragHandle: true,
-        dragHandleColor: palette.border,
+        titleTextStyle: textTheme.titleLarge,
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: palette.surfaceElevated,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: AppSpacing.borderRadiusLg,
-          side: BorderSide(color: palette.borderSubtle),
+        titleTextStyle: textTheme.titleLarge,
+        contentTextStyle: textTheme.bodyMedium,
+        shape: const RoundedRectangleBorder(borderRadius: AppSpacing.borderRadiusSheet),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        hintStyle: textTheme.bodyLarge!.copyWith(color: palette.textTertiary),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(textStyle: textTheme.labelLarge),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: palette.accent,
+          textStyle: textTheme.labelLarge,
         ),
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: palette.accent,
+        linearTrackColor: palette.surfaceHigh,
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) return palette.onAccent;
-          return palette.textSecondary;
+          return isDark ? palette.textSecondary : Colors.white;
         }),
         trackColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) return palette.accent;
-          return palette.surfaceHigh;
+          return isDark ? palette.surfaceHigh : palette.border;
         }),
-        trackOutlineColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) return Colors.transparent;
-          return palette.border;
-        }),
+        trackOutlineColor: const WidgetStatePropertyAll<Color>(Colors.transparent),
       ),
       dividerTheme: DividerThemeData(
         color: palette.borderSubtle,
-        thickness: 1,
-        space: 1,
-      ),
-      cardTheme: CardThemeData(
-        color: palette.surfaceElevated,
-        elevation: 0,
-        margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(
-          borderRadius: AppSpacing.borderRadiusLg,
-          side: BorderSide(color: palette.borderSubtle),
-        ),
+        thickness: 0.7,
+        space: 0.7,
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor: palette.surfaceHigh,
         contentTextStyle: textTheme.bodyMedium!.copyWith(color: palette.textPrimary),
-        shape: RoundedRectangleBorder(
-          borderRadius: AppSpacing.borderRadiusMd,
-          side: BorderSide(color: palette.border),
-        ),
+        shape: const RoundedRectangleBorder(borderRadius: AppSpacing.borderRadiusLg),
       ),
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {

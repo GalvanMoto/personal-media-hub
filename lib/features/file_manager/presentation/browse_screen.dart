@@ -2,21 +2,51 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../core/database/app_database.dart';
+import '../../../core/database/converters.dart';
 import '../../../core/di/providers.dart';
 import '../../../core/platform/generated/system_api.g.dart';
+import '../../../core/router/app_routes.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utilities/formatters.dart';
 import '../../../shared/widgets/action_sheets.dart';
-import '../../../shared/widgets/app_bottom_navigation.dart';
-import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_empty_state.dart';
+import '../../../shared/widgets/app_group.dart';
 import '../../../shared/widgets/app_loading.dart';
-import '../../../shared/widgets/media_card.dart';
+import '../../../shared/widgets/app_page.dart';
+import '../../../shared/widgets/glass.dart';
+import '../../../shared/widgets/media_feed.dart';
+import '../../../shared/media_actions.dart';
+import '../../../shared/widgets/section_header.dart';
 
-/// Real File Manager powered by Android Storage Access Framework (SAF) + MediaStore folders.
-/// Every action mutates actual documents through Android-supported ContentResolver APIs.
+/// Shows a library folder in the tab for the kind of media it mostly holds.
+Future<void> openLibraryFolder(
+  BuildContext context,
+  WidgetRef ref, {
+  required String folderId,
+  required String name,
+}) async {
+  final target = ref.read(libraryTargetProvider.notifier);
+  final type = await ref.read(mediaLibraryDaoProvider).mainTypeOfFolder(folderId);
+  if (!context.mounted) return;
+  if (type == null) {
+    showMessage(context, 'This folder has no media in it any more.');
+    return;
+  }
+  target.open(LibraryTarget(type: type, name: name, folderId: folderId));
+  context.go(
+    switch (type) {
+      MediaType.video => AppRoutes.videos,
+      MediaType.audio => AppRoutes.audio,
+      MediaType.image => AppRoutes.photos,
+    },
+  );
+}
+
+/// Files in folders the user has opened to the app, and the library's own folders.
 class BrowseScreen extends ConsumerStatefulWidget {
   const BrowseScreen({super.key});
 
@@ -25,484 +55,456 @@ class BrowseScreen extends ConsumerStatefulWidget {
 }
 
 class _BrowseScreenState extends ConsumerState<BrowseScreen> {
-  SafFolderDto? _activeTree;
-  final List<({String name, String? docUri})> _stack = <({String name, String? docUri})>[];
+  SafFolderDto? _root;
+
+  /// Folders from the root down to the one on screen. The root has no address of its own.
+  final List<({String name, String? uri})> _path = <({String name, String? uri})>[];
   List<SafEntryDto> _entries = const <SafEntryDto>[];
   bool _loading = false;
-  String? _error;
+  bool _failed = false;
+  int _request = 0;
 
-  Future<void> _addSafFolder() async {
+  Future<void> _addFolder() async {
     final picked = await ref.read(systemPlatformServiceProvider).pickSafFolder();
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
     ref.invalidate(safFoldersProvider);
-    await _openTree(picked);
+    await _openRoot(picked);
   }
 
-  Future<void> _openTree(SafFolderDto tree) async {
+  Future<void> _openRoot(SafFolderDto root) {
     setState(() {
-      _activeTree = tree;
-      _stack
+      _root = root;
+      _path
         ..clear()
-        ..add((name: tree.displayName, docUri: null));
+        ..add((name: root.displayName, uri: null));
     });
-    await _loadCurrentDirectory();
+    return _load();
   }
 
-  Future<void> _loadCurrentDirectory() async {
-    final tree = _activeTree;
-    if (tree == null || _stack.isEmpty) return;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final list = await ref.read(systemPlatformServiceProvider).listSafDirectory(
-            treeUri: tree.uri,
-            parentDocumentUri: _stack.last.docUri,
-          );
-      if (mounted) {
-        setState(() {
-          _entries = list;
-          _loading = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = e.toString();
-          _loading = false;
-        });
-      }
+  Future<void> _openFolder(SafEntryDto entry) {
+    setState(() => _path.add((name: entry.name, uri: entry.uri)));
+    return _load();
+  }
+
+  void _goUp() {
+    if (_path.length <= 1) {
+      setState(() {
+        _root = null;
+        _path.clear();
+        _entries = const <SafEntryDto>[];
+        _request++;
+      });
+      return;
     }
+    setState(_path.removeLast);
+    unawaited(_load());
+  }
+
+  /// Reads the folder on screen. A slower answer for a folder already left is dropped.
+  Future<void> _load({bool quiet = false}) async {
+    final root = _root;
+    if (root == null || _path.isEmpty) return;
+    final request = ++_request;
+    setState(() {
+      _loading = !quiet;
+      _failed = false;
+    });
+    var entries = const <SafEntryDto>[];
+    var failed = false;
+    try {
+      entries = await ref
+          .read(systemPlatformServiceProvider)
+          .listSafDirectory(treeUri: root.uri, parentDocumentUri: _path.last.uri);
+    } catch (_) {
+      failed = true;
+    }
+    if (!mounted || request != _request) return;
+    setState(() {
+      _entries = entries;
+      _failed = failed;
+      _loading = false;
+    });
+  }
+
+  /// Reports what happened, then brings this list and the library up to date.
+  Future<void> _finish(String message) async {
+    if (!mounted) return;
+    showMessage(context, message);
+    await _load(quiet: true);
+    if (mounted) unawaited(ref.read(mediaSyncProvider.notifier).startIncrementalScan());
   }
 
   Future<void> _createFolder() async {
-    final tree = _activeTree;
-    if (tree == null || _stack.isEmpty) return;
-    final parentUri = _stack.last.docUri ?? tree.uri;
-    final name = await _promptText('Create Folder', 'Folder name');
-    if (name == null || name.isEmpty) return;
-    final created = await ref.read(systemPlatformServiceProvider).createSafFolder(
-          parentDocumentUri: parentUri,
-          name: name,
-        );
-    _snack(created != null ? 'Folder "$name" created.' : 'Unable to create folder (read-only?).');
-    await _loadCurrentDirectory();
+    final root = _root;
+    if (root == null || _path.isEmpty) return;
+    final parent = _path.last.uri ?? root.uri;
+    final name = await promptForName(
+      context,
+      title: 'New folder',
+      label: 'Name',
+      actionLabel: 'Create',
+    );
+    if (name == null || !mounted) return;
+    final created = await ref
+        .read(systemPlatformServiceProvider)
+        .createSafFolder(parentDocumentUri: parent, name: name);
+    await _finish(created != null ? 'Created $name' : "Couldn't create the folder here.");
   }
 
-  Future<void> _copyOrMoveEntry(SafEntryDto entry, {required bool move}) async {
+  Future<void> _copyOrMove(SafEntryDto entry, {required bool move}) async {
+    final platform = ref.read(systemPlatformServiceProvider);
     final folders = await ref.read(safFoldersProvider.future);
-    final writable = folders.where((f) => f.canWrite).toList(growable: false);
     if (!mounted) return;
-    if (writable.isEmpty) {
-      _snack('Grant a writable SAF folder first to ${move ? 'move' : 'copy'} files.');
-      return;
-    }
-
-    final dest = await showModalBottomSheet<SafFolderDto>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(AppSpacing.md, 0, AppSpacing.md, AppSpacing.md),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${move ? 'Move' : 'Copy'} "${entry.name}" to…',
-                style: Theme.of(ctx).textTheme.titleMedium,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              ...writable.map(
-                (f) => ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.folder_outlined, color: ctx.surfaces.accent),
-                  title: Text(f.displayName),
-                  subtitle: const Text('Root directory'),
-                  onTap: () => Navigator.of(ctx).pop(f),
-                ),
-              ),
-            ],
+    final writable = folders.where((f) => f.canWrite).toList(growable: false);
+    final destination = await showAppSheet<SafFolderDto>(
+      context,
+      title: move ? 'Move to' : 'Copy to',
+      subtitle: entry.name,
+      children: (context) => [
+        for (final f in writable)
+          AppRow(
+            icon: Icons.folder_rounded,
+            iconColor: context.surfaces.folder,
+            title: f.displayName,
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: 8),
+            onTap: () => Navigator.of(context).pop(f),
           ),
-        ),
-      ),
+      ],
     );
-    if (dest == null || !mounted) return;
-
-    final service = ref.read(systemPlatformServiceProvider);
+    if (destination == null || !mounted) return;
+    showMessage(context, move ? 'Moving ${entry.name}' : 'Copying ${entry.name}');
     final result = move
-        ? await service.moveSafDocument(
+        ? await platform.moveSafDocument(
             sourceUri: entry.uri,
-            destinationFolderUri: dest.uri,
+            destinationFolderUri: destination.uri,
             displayName: entry.name,
             mimeType: entry.mimeType,
           )
-        : await service.copySafDocument(
+        : await platform.copySafDocument(
             sourceUri: entry.uri,
-            destinationFolderUri: dest.uri,
+            destinationFolderUri: destination.uri,
             displayName: entry.name,
             mimeType: entry.mimeType,
           );
-    _snack(
+    await _finish(
       result != null
-          ? '${move ? 'Moved' : 'Copied'} "${entry.name}" to "${dest.displayName}".'
-          : '${move ? 'Move' : 'Copy'} failed — original file kept intact.',
+          ? '${move ? 'Moved' : 'Copied'} to ${destination.displayName}'
+          : "Couldn't ${move ? 'move' : 'copy'} it. The original is unchanged.",
     );
-    await _loadCurrentDirectory();
-    unawaited(ref.read(mediaSyncProvider.notifier).startIncrementalScan());
   }
 
-  Future<void> _renameEntry(SafEntryDto entry) async {
-    final nextName = await _promptText('Rename', entry.name, initial: entry.name);
-    if (nextName == null || nextName.isEmpty || nextName == entry.name) return;
-    final renamed = await ref.read(systemPlatformServiceProvider).renameSafDocument(
-          documentUri: entry.uri,
-          newName: nextName,
-        );
-    _snack(renamed != null ? 'Renamed to "$nextName".' : 'Rename failed.');
-    await _loadCurrentDirectory();
-    unawaited(ref.read(mediaSyncProvider.notifier).startIncrementalScan());
-  }
-
-  Future<void> _deleteEntry(SafEntryDto entry) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Delete "${entry.name}"?'),
-        content: const Text('This permanently removes the file/folder via Android SAF.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Delete')),
-        ],
-      ),
+  Future<void> _rename(SafEntryDto entry) async {
+    final name = await promptForName(
+      context,
+      title: 'Rename',
+      label: 'Name',
+      actionLabel: 'Rename',
+      initial: entry.name,
     );
-    if (confirmed != true) return;
-    final ok = await ref.read(systemPlatformServiceProvider).deleteSafDocument(entry.uri);
-    _snack(ok ? 'Deleted "${entry.name}".' : 'Delete failed.');
-    await _loadCurrentDirectory();
-    unawaited(ref.read(mediaSyncProvider.notifier).startIncrementalScan());
+    if (name == null || name == entry.name || !mounted) return;
+    final renamed = await ref
+        .read(systemPlatformServiceProvider)
+        .renameSafDocument(documentUri: entry.uri, newName: name);
+    await _finish(renamed != null ? 'Renamed to $name' : "Couldn't rename ${entry.name}.");
   }
 
-  Future<String?> _promptText(String title, String hint, {String initial = ''}) async {
-    final ctrl = TextEditingController(text: initial);
-    final result = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: TextField(controller: ctrl, autofocus: true, decoration: InputDecoration(hintText: hint)),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()), child: const Text('Save')),
-        ],
-      ),
+  Future<void> _delete(SafEntryDto entry) async {
+    final confirmed = await confirmAction(
+      context,
+      title: 'Delete ${entry.name}?',
+      message: entry.isDirectory
+          ? 'The folder and everything in it are removed from your phone for good.'
+          : 'This removes it from your phone for good.',
+      actionLabel: 'Delete',
     );
-    ctrl.dispose();
-    return result;
+    if (!confirmed || !mounted) return;
+    final deleted = await ref.read(systemPlatformServiceProvider).deleteSafDocument(entry.uri);
+    await _finish(deleted ? 'Deleted ${entry.name}' : "Couldn't delete ${entry.name}.");
   }
 
-  void _snack(String msg) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(msg)));
+  Future<void> _removeRoot(SafFolderDto root) async {
+    final confirmed = await confirmAction(
+      context,
+      title: 'Remove ${root.displayName} from this list?',
+      message: 'The folder and its files stay on your phone. You can add it again later.',
+      actionLabel: 'Remove',
+      isDestructive: false,
+    );
+    if (!confirmed || !mounted) return;
+    await ref.read(systemPlatformServiceProvider).revokeSafFolder(root.uri);
+    ref.invalidate(safFoldersProvider);
+    if (mounted) showMessage(context, 'Removed ${root.displayName}');
   }
+
+  void _openFile(SafEntryDto entry) =>
+      unawaited(openMedia(context, ref, contentUri: entry.uri, mimeType: entry.mimeType));
 
   void _showEntryActions(SafEntryDto entry) {
-    RealActionSheet.show(
-      context,
-      title: entry.name,
-      subtitle: entry.isDirectory
-          ? 'Directory'
-          : '${entry.mimeType} · ${AppFormatters.formatBytes(entry.sizeBytes)}',
-      actions: [
-        if (entry.isDirectory)
-          RealActionItem(
-            icon: Icons.folder_open_rounded,
-            label: 'Open folder',
-            onTap: () {
-              setState(() => _stack.add((name: entry.name, docUri: entry.uri)));
-              unawaited(_loadCurrentDirectory());
-            },
-          )
-        else
-          RealActionItem(
-            icon: Icons.open_in_new_rounded,
-            label: 'Open with',
-            onTap: () => unawaited(
-              ref.read(systemPlatformServiceProvider).openWithSystem(
-                    contentUri: entry.uri,
-                    mimeType: entry.mimeType,
-                  ),
-            ),
+    final canWrite = _root?.canWrite ?? false;
+    unawaited(
+      showActionSheet(
+        context,
+        title: entry.name,
+        subtitle: entry.isDirectory ? 'Folder' : AppFormatters.formatBytes(entry.sizeBytes),
+        actions: [
+          SheetAction(
+            icon: entry.isDirectory ? Icons.folder_open_rounded : Icons.open_in_new_rounded,
+            label: 'Open',
+            onTap: () =>
+                entry.isDirectory ? unawaited(_openFolder(entry)) : _openFile(entry),
           ),
-        if (!entry.isDirectory)
-          RealActionItem(
-            icon: Icons.share_outlined,
-            label: 'Share',
-            onTap: () => unawaited(
-              ref.read(systemPlatformServiceProvider).shareContentUris(
-                    uris: [entry.uri],
-                    mimeType: entry.mimeType,
-                    title: entry.name,
-                  ),
+          if (!entry.isDirectory)
+            SheetAction(
+              icon: Icons.share_outlined,
+              label: 'Share',
+              onTap: () => unawaited(
+                shareMedia(context, ref, uris: [entry.uri], mimeType: entry.mimeType),
+              ),
             ),
-          ),
-        if (_activeTree?.canWrite == true) ...[
-          if (!entry.isDirectory) ...[
-            RealActionItem(
-              icon: Icons.file_copy_outlined,
-              label: 'Copy to SAF folder…',
-              onTap: () => unawaited(_copyOrMoveEntry(entry, move: false)),
+          if (canWrite) ...[
+            if (!entry.isDirectory) ...[
+              SheetAction(
+                icon: Icons.copy_rounded,
+                label: 'Copy to',
+                onTap: () => unawaited(_copyOrMove(entry, move: false)),
+              ),
+              SheetAction(
+                icon: Icons.drive_file_move_outlined,
+                label: 'Move to',
+                onTap: () => unawaited(_copyOrMove(entry, move: true)),
+              ),
+            ],
+            SheetAction(
+              icon: Icons.edit_outlined,
+              label: 'Rename',
+              onTap: () => unawaited(_rename(entry)),
             ),
-            RealActionItem(
-              icon: Icons.drive_file_move_outlined,
-              label: 'Move to SAF folder…',
-              onTap: () => unawaited(_copyOrMoveEntry(entry, move: true)),
+            SheetAction(
+              icon: Icons.delete_outline_rounded,
+              label: 'Delete',
+              isDestructive: true,
+              onTap: () => unawaited(_delete(entry)),
             ),
           ],
-          RealActionItem(
-            icon: Icons.drive_file_rename_outline_rounded,
-            label: 'Rename',
-            onTap: () => unawaited(_renameEntry(entry)),
-          ),
-          RealActionItem(
-            icon: Icons.delete_outline_rounded,
-            label: 'Delete',
-            isDestructive: true,
-            onTap: () => unawaited(_deleteEntry(entry)),
-          ),
         ],
-      ],
+      ),
+    );
+  }
+
+  Future<void> _hideFolder(MediaFolderRow folder) async {
+    final dao = ref.read(mediaLibraryDaoProvider);
+    await dao.setFolderExcluded(folder.id, true);
+    if (!mounted) return;
+    showMessage(
+      context,
+      '${folder.displayName} is hidden from your library',
+      actionLabel: 'Undo',
+      onAction: () => unawaited(dao.setFolderExcluded(folder.id, false)),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final surfaces = context.surfaces;
-    final grantedAsync = ref.watch(safFoldersProvider);
-    final mediaFoldersAsync = ref.watch(foldersByTypeProvider(null));
-
-    return Scaffold(
-      body: Column(
-        children: [
-          AppHeader(
-            title: 'Browse',
-            subtitle: _activeTree != null ? _activeTree!.displayName : 'Storage Access Framework & MediaStore',
-            actions: [
-              if (_activeTree != null && _activeTree!.canWrite)
-                IconButton(
-                  tooltip: 'Create folder',
-                  icon: Icon(Icons.create_new_folder_outlined, color: surfaces.textPrimary),
-                  onPressed: () => unawaited(_createFolder()),
-                ),
-              IconButton(
-                tooltip: 'Add folder via SAF',
-                icon: Icon(Icons.add_rounded, color: surfaces.textPrimary),
-                onPressed: () => unawaited(_addSafFolder()),
-              ),
-            ],
-          ),
-          if (_activeTree != null) ...[
-            SizedBox(
-              height: 36,
-              child: ListView(
-                padding: AppSpacing.horizontalPadding,
-                scrollDirection: Axis.horizontal,
-                children: [
-                  TextButton.icon(
-                    onPressed: () => setState(() {
-                      _activeTree = null;
-                      _stack.clear();
-                      _entries = const <SafEntryDto>[];
-                    }),
-                    icon: const Icon(Icons.arrow_back_rounded, size: 16),
-                    label: const Text('Roots'),
-                  ),
-                  for (var i = 0; i < _stack.length; i++) ...[
-                    const Icon(Icons.chevron_right_rounded, size: 16),
-                    TextButton(
-                      onPressed: i == _stack.length - 1
-                          ? null
-                          : () {
-                              setState(() => _stack.removeRange(i + 1, _stack.length));
-                              unawaited(_loadCurrentDirectory());
-                            },
-                      child: Text(_stack[i].name),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            Expanded(
-              child: _loading
-                  ? const LoadingSkeleton(itemCount: 5)
-                  : _error != null
-                      ? AppEmptyState(icon: Icons.error_outline_rounded, title: 'SAF Error', description: _error!)
-                      : _entries.isEmpty
-                          ? const AppEmptyState(
-                              icon: Icons.folder_open_rounded,
-                              title: 'Folder Is Empty',
-                              description: 'No accessible files or subfolders inside this directory.',
-                            )
-                          : ListView.separated(
-                              padding: AppSpacing.screenPadding,
-                              itemCount: _entries.length,
-                              separatorBuilder: (_, _) => const SizedBox(height: 4),
-                              itemBuilder: (_, i) {
-                                final e = _entries[i];
-                                return MediaCard(
-                                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
-                                  onTap: () => e.isDirectory
-                                      ? () {
-                                          setState(() => _stack.add((name: e.name, docUri: e.uri)));
-                                          unawaited(_loadCurrentDirectory());
-                                        }()
-                                      : _showEntryActions(e),
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        e.isDirectory ? Icons.folder_rounded : Icons.insert_drive_file_outlined,
-                                        color: e.isDirectory ? surfaces.accent : surfaces.textSecondary,
-                                      ),
-                                      const SizedBox(width: AppSpacing.sm),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Text(e.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleSmall!.copyWith(color: surfaces.textPrimary)),
-                                            Text(
-                                              e.isDirectory ? 'Folder' : '${e.mimeType} · ${AppFormatters.formatBytes(e.sizeBytes)}',
-                                              style: Theme.of(context).textTheme.bodySmall,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      IconButton(
-                                        tooltip: 'Actions',
-                                        icon: Icon(Icons.more_vert_rounded, size: 18, color: surfaces.textSecondary),
-                                        onPressed: () => _showEntryActions(e),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              },
-                            ),
-            ),
-          ] else
-            Expanded(
-              child: ListView(
-                padding: AppSpacing.screenPadding,
-                children: [
-                  MediaCard(
-                    padding: AppSpacing.cardPadding,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('User-Selected SAF Folders', style: Theme.of(context).textTheme.titleMedium),
-                        const SizedBox(height: AppSpacing.xs),
-                        Text(
-                          'Grant access to internal directories or SD card folders using Android\'s official Storage Access Framework. No broad root permissions requested.',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        AppButton(
-                          label: 'Add Folder via SAF',
-                          icon: Icons.create_new_folder_outlined,
-                          variant: AppButtonVariant.tonal,
-                          onPressed: () => unawaited(_addSafFolder()),
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        grantedAsync.when(
-                          data: (folders) {
-                            if (folders.isEmpty) {
-                              return Text('No SAF folders granted yet.', style: Theme.of(context).textTheme.bodySmall);
-                            }
-                            return Column(
-                              children: folders.map((f) {
-                                return ListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  leading: Icon(Icons.folder_special_outlined, color: surfaces.accent),
-                                  title: Text(f.displayName),
-                                  subtitle: Text(f.canWrite ? 'Read / Write' : 'Read only'),
-                                  trailing: IconButton(
-                                    tooltip: 'Revoke access',
-                                    icon: Icon(Icons.link_off_rounded, color: surfaces.error),
-                                    onPressed: () async {
-                                      await ref.read(systemPlatformServiceProvider).revokeSafFolder(f.uri);
-                                      ref.invalidate(safFoldersProvider);
-                                    },
-                                  ),
-                                  onTap: () => unawaited(_openTree(f)),
-                                );
-                              }).toList(growable: false),
-                            );
-                          },
-                          loading: () => const AppLoadingIndicator(),
-                          error: (e, _) => Text('Error: $e'),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  Text('Indexed MediaStore Folders', style: Theme.of(context).textTheme.titleMedium),
-                  const SizedBox(height: AppSpacing.xs),
-                  mediaFoldersAsync.when(
-                    data: (folders) {
-                      if (folders.isEmpty) {
-                        return const MediaCard(
-                          padding: AppSpacing.cardPaddingCompact,
-                          child: Text('No MediaStore folders indexed yet.'),
-                        );
-                      }
-                      return Column(
-                        children: folders.map((f) {
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 6),
-                            child: MediaCard(
-                              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
-                              child: Row(
-                                children: [
-                                  Icon(Icons.folder_outlined, color: surfaces.textSecondary),
-                                  const SizedBox(width: AppSpacing.sm),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(f.displayName, style: Theme.of(context).textTheme.titleSmall!.copyWith(color: surfaces.textPrimary)),
-                                        Text(
-                                          '${f.itemCount} items · ${f.relativePath ?? f.uri}',
-                                          style: Theme.of(context).textTheme.bodySmall,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  Switch(
-                                    value: !f.isExcluded,
-                                    onChanged: (included) => unawaited(
-                                      ref.read(mediaLibraryDaoProvider).setFolderExcluded(f.id, !included),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        }).toList(growable: false),
-                      );
-                    },
-                    loading: () => const LoadingSkeleton(itemCount: 3),
-                    error: (e, _) => Text('Error: $e'),
-                  ),
-                ],
-              ),
+    final root = _root;
+    return PopScope<void>(
+      canPop: root == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _goUp();
+      },
+      child: AppPage(
+        title: root == null ? 'Browse' : _path.last.name,
+        subtitle: _path.length > 1
+            ? 'In ${_path.take(_path.length - 1).map((p) => p.name).join(' / ')}'
+            : null,
+        onBack: root == null ? null : _goUp,
+        scrollKey: PageStorageKey<String>('browse-${root?.uri}-${_path.lastOrNull?.uri}'),
+        actions: [
+          if (root == null)
+            RoundIconButton(
+              icon: Icons.add_rounded,
+              tooltip: 'Add folder',
+              onPressed: () => unawaited(_addFolder()),
+            )
+          else if (root.canWrite)
+            RoundIconButton(
+              icon: Icons.create_new_folder_outlined,
+              tooltip: 'New folder',
+              onPressed: () => unawaited(_createFolder()),
             ),
         ],
+        slivers: (context, layout) => root == null ? _start(layout) : [_folder(layout)],
       ),
+    );
+  }
+
+  List<Widget> _start(PageLayout layout) {
+    final surfaces = context.surfaces;
+    final folders = ref.watch(foldersByTypeProvider(null)).asData?.value;
+    final visible = folders?.where((f) => !f.isExcluded).toList(growable: false);
+    final hiddenCount = (folders?.length ?? 0) - (visible?.length ?? 0);
+    return [
+      layout.box(
+        AppGroup(
+          title: 'Your folders',
+          footer: 'Add a folder from the phone or an SD card to open, copy, move, rename and '
+              'delete the files in it.',
+          children: [
+            ...ref.watch(safFoldersProvider).when(
+                  loading: () => const [
+                    Padding(padding: AppSpacing.cardPadding, child: AppSkeletonBox(height: 34)),
+                  ],
+                  error: (_, _) => [
+                    AppRow(
+                      title: "Your folders didn't load",
+                      icon: Icons.error_outline_rounded,
+                      iconColor: surfaces.error,
+                      trailing: TextButton(
+                        onPressed: () => ref.invalidate(safFoldersProvider),
+                        child: const Text('Try again'),
+                      ),
+                    ),
+                  ],
+                  data: (roots) => [
+                    for (final f in roots)
+                      AppRow(
+                        icon: Icons.folder_special_rounded,
+                        iconColor: surfaces.folder,
+                        title: f.displayName,
+                        subtitle: f.canWrite ? null : 'View only',
+                        trailing: IconButton(
+                          tooltip: 'Remove from this list',
+                          onPressed: () => unawaited(_removeRoot(f)),
+                          icon: Icon(
+                            Icons.close_rounded,
+                            size: 20,
+                            color: surfaces.textSecondary,
+                          ),
+                        ),
+                        onTap: () => unawaited(_openRoot(f)),
+                      ),
+                  ],
+                ),
+            AppRow(
+              icon: Icons.add_rounded,
+              iconColor: surfaces.accent,
+              title: 'Add folder',
+              titleColor: surfaces.accent,
+              onTap: () => unawaited(_addFolder()),
+            ),
+          ],
+        ),
+        bottom: AppSpacing.md,
+      ),
+      if (visible != null && visible.isNotEmpty) ...[
+        layout.box(
+          SectionHeader(
+            title: 'Media folders',
+            actionLabel: hiddenCount > 0 ? '$hiddenCount hidden' : null,
+            onAction: () => unawaited(context.push(AppRoutes.settingsLibrary)),
+          ),
+        ),
+        AdaptiveRows(
+          layout: layout,
+          itemCount: visible.length,
+          itemBuilder: (context, i) {
+            final f = visible[i];
+            void open() => unawaited(
+                  openLibraryFolder(context, ref, folderId: f.id, name: f.displayName),
+                );
+            return AppRow(
+              rounded: true,
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs, vertical: 8),
+              icon: Icons.folder_rounded,
+              iconColor: surfaces.folder,
+              title: f.displayName,
+              subtitle: AppFormatters.count(f.itemCount, 'item'),
+              subtitleLines: 1,
+              trailing: MoreButton(
+                onPressed: () => unawaited(
+                  showActionSheet(
+                    context,
+                    title: f.displayName,
+                    subtitle: f.relativePath,
+                    actions: [
+                      SheetAction(
+                        icon: Icons.folder_open_rounded,
+                        label: 'Open',
+                        onTap: open,
+                      ),
+                      SheetAction(
+                        icon: Icons.visibility_off_outlined,
+                        label: 'Hide from library',
+                        onTap: () => unawaited(_hideFolder(f)),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              onTap: open,
+            );
+          },
+        ),
+      ],
+    ];
+  }
+
+  Widget _folder(PageLayout layout) {
+    if (_loading) return layout.box(const LoadingSkeleton());
+    if (_failed) {
+      return PageMessage(
+        child: AppEmptyState(
+          icon: Icons.folder_off_outlined,
+          accentColor: context.surfaces.error,
+          title: "This folder won't open",
+          description: 'It may have been moved or deleted, or the SD card was taken out.',
+          actionLabel: 'Try again',
+          onAction: () => unawaited(_load()),
+          secondaryLabel: 'Go back',
+          onSecondaryAction: _goUp,
+        ),
+      );
+    }
+    if (_entries.isEmpty) {
+      final canWrite = _root?.canWrite ?? false;
+      return PageMessage(
+        child: AppEmptyState(
+          icon: Icons.folder_open_rounded,
+          accentColor: context.surfaces.folder,
+          title: 'This folder is empty',
+          description: canWrite
+              ? 'Copy or move files here, or start with a new folder.'
+              : 'Files added to it show up here.',
+          actionLabel: canWrite ? 'New folder' : null,
+          onAction: () => unawaited(_createFolder()),
+        ),
+      );
+    }
+    return AdaptiveRows(
+      layout: layout,
+      itemCount: _entries.length,
+      itemBuilder: (context, i) {
+        final e = _entries[i];
+        final surfaces = context.surfaces;
+        final (icon, color) = switch (e.mimeType.split('/').first) {
+          _ when e.isDirectory => (Icons.folder_rounded, surfaces.folder),
+          'video' => (Icons.play_arrow_rounded, surfaces.video),
+          'audio' => (Icons.music_note_rounded, surfaces.music),
+          'image' => (Icons.photo_rounded, surfaces.photo),
+          _ => (Icons.insert_drive_file_outlined, surfaces.textSecondary),
+        };
+        return AppRow(
+          rounded: true,
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs, vertical: 8),
+          icon: icon,
+          iconColor: color,
+          title: e.name,
+          subtitle: e.isDirectory ? null : AppFormatters.formatBytes(e.sizeBytes),
+          subtitleLines: 1,
+          trailing: MoreButton(onPressed: () => _showEntryActions(e)),
+          onTap: () => e.isDirectory ? unawaited(_openFolder(e)) : _openFile(e),
+          onLongPress: () => _showEntryActions(e),
+        );
+      },
     );
   }
 }

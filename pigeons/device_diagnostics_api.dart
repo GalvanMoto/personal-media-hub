@@ -65,7 +65,27 @@ class DeviceDiagnosticsDto {
   Map<String, bool> permissionStatuses;
 }
 
+/// Accent tones Android derives from the wallpaper, as ARGB integers.
+class SystemPaletteDto {
+  SystemPaletteDto({
+    required this.accent100,
+    required this.accent200,
+    required this.accent600,
+    required this.accent800,
+    required this.accent900,
+  });
+
+  int accent100;
+  int accent200;
+  int accent600;
+  int accent800;
+  int accent900;
+}
+
 @HostApi()
 abstract class DeviceDiagnosticsHostApi {
   DeviceDiagnosticsDto getDeviceDiagnostics();
+
+  /// Null below Android 12, which has no wallpaper-based palette.
+  SystemPaletteDto? getSystemPalette();
 }

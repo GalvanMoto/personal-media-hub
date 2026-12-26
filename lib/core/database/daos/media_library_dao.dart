@@ -91,6 +91,15 @@ class IndexedArtistGroup {
   final int albumCount;
 }
 
+/// A playlist with the number of songs in it that can be shown right now.
+class PlaylistSummary {
+  const PlaylistSummary({required this.id, required this.name, required this.trackCount});
+
+  final String id;
+  final String name;
+  final int trackCount;
+}
+
 class DuplicateFileGroup {
   const DuplicateFileGroup({
     required this.displayName,
@@ -117,6 +126,18 @@ class DuplicateFileGroup {
 )
 class MediaLibraryDao extends DatabaseAccessor<AppDatabase> with _$MediaLibraryDaoMixin {
   MediaLibraryDao(super.db);
+
+  static const String unknownAlbum = 'Unknown album';
+  static const String unknownArtist = 'Unknown artist';
+
+  static const String _albumSql =
+      "COALESCE(NULLIF(TRIM(mm.album), ''), '$unknownAlbum')";
+  static const String _artistSql =
+      "COALESCE(NULLIF(TRIM(mm.artist), ''), '$unknownArtist')";
+
+  /// Leaves out files in folders the user has hidden. Expects `media_files AS mf`.
+  static const String _visibleSql = 'NOT EXISTS (SELECT 1 FROM media_folders hidden '
+      'WHERE hidden.id = mf.folder_id AND hidden.is_excluded = 1)';
 
   /// Transactional upsert of a MediaStore batch emitted by Kotlin indexer.
   Future<void> upsertMediaBatch(List<Map<String, Object?>> rawItems) async {
@@ -316,10 +337,12 @@ class MediaLibraryDao extends DatabaseAccessor<AppDatabase> with _$MediaLibraryD
         SUM(CASE WHEN media_type = 'image' THEN 1 ELSE 0 END) AS i_cnt,
         COALESCE(SUM(CASE WHEN media_type = 'image' THEN size_bytes ELSE 0 END), 0) AS i_bytes,
         (SELECT COUNT(*) FROM media_folders WHERE item_count > 0 AND is_excluded = 0) AS f_cnt,
-        (SELECT COUNT(*) FROM favorites) AS fav_cnt,
+        (SELECT COUNT(*) FROM favorites fav
+          INNER JOIN media_files mf ON mf.id = fav.media_file_id
+          WHERE mf.is_missing = 0 AND $_visibleSql) AS fav_cnt,
         (SELECT COUNT(*) FROM playlists) AS pl_cnt
-      FROM media_files
-      WHERE is_missing = 0
+      FROM media_files mf
+      WHERE mf.is_missing = 0 AND $_visibleSql
       ''',
       readsFrom: {mediaFiles, mediaFolders, favorites, playlists},
     ).watchSingle().map((row) {
@@ -343,6 +366,10 @@ class MediaLibraryDao extends DatabaseAccessor<AppDatabase> with _$MediaLibraryD
     String searchQuery = '',
     bool favoritesOnly = false,
     String? folderId,
+    String? album,
+    String? artist,
+    String? genre,
+    String? playlistId,
     String sortBy = 'dateModified',
     bool ascending = false,
     int limit = 60,
@@ -354,8 +381,25 @@ class MediaLibraryDao extends DatabaseAccessor<AppDatabase> with _$MediaLibraryD
       'mf.is_missing = 0',
       'COALESCE(fld.is_excluded, 0) = 0',
     ];
-    final vars = <Variable<Object>>[Variable.withString(mediaType.storageKey)];
+    final vars = <Variable<Object>>[
+      // The playlist join comes before WHERE, so its variable must come first.
+      if (playlistId != null) Variable.withString(playlistId),
+      Variable.withString(mediaType.storageKey),
+    ];
 
+    if (playlistId != null) whereClauses.add('pi.id IS NOT NULL');
+    if (album != null) {
+      whereClauses.add('$_albumSql = ?');
+      vars.add(Variable.withString(album));
+    }
+    if (artist != null) {
+      whereClauses.add('$_artistSql = ?');
+      vars.add(Variable.withString(artist));
+    }
+    if (genre != null) {
+      whereClauses.add("TRIM(COALESCE(mm.genre, '')) = ?");
+      vars.add(Variable.withString(genre));
+    }
     if (favoritesOnly) {
       whereClauses.add('fav.id IS NOT NULL');
     }
@@ -390,6 +434,10 @@ class MediaLibraryDao extends DatabaseAccessor<AppDatabase> with _$MediaLibraryD
       'album' => 'LOWER(COALESCE(mm.album, \'\'))',
       _ => 'mf.date_modified_ms',
     };
+    final orderBy = playlistId != null ? 'pi.position ASC' : '$orderCol $dir, mf.id ASC';
+    final playlistJoin = playlistId == null
+        ? ''
+        : 'LEFT JOIN playlist_items pi ON pi.media_file_id = mf.id AND pi.playlist_id = ?';
 
     vars
       ..add(Variable.withInt(limit))
@@ -420,12 +468,13 @@ class MediaLibraryDao extends DatabaseAccessor<AppDatabase> with _$MediaLibraryD
       LEFT JOIN media_metadata mm ON mm.media_file_id = mf.id
       LEFT JOIN media_folders fld ON fld.id = mf.folder_id
       LEFT JOIN favorites fav ON fav.media_file_id = mf.id
+      $playlistJoin
       WHERE ${whereClauses.join(' AND ')}
-      ORDER BY $orderCol $dir, mf.id ASC
+      ORDER BY $orderBy
       LIMIT ? OFFSET ?
       ''',
       variables: vars,
-      readsFrom: {mediaFiles, mediaMetadatas, mediaFolders, favorites},
+      readsFrom: {mediaFiles, mediaMetadatas, mediaFolders, favorites, playlistItems},
     ).watch().map(
           (rows) => rows.map((row) {
             final file = mediaFiles.map(row.data);
@@ -462,13 +511,20 @@ class MediaLibraryDao extends DatabaseAccessor<AppDatabase> with _$MediaLibraryD
   }
 
   Stream<List<MediaFileRow>> watchRecentlyAdded({int limit = 12}) {
-    return (select(mediaFiles)
-          ..where((m) => m.isMissing.equals(false))
-          ..orderBy([(m) => OrderingTerm.desc(m.dateAddedMs)])
-          ..limit(limit))
-        .watch();
+    return customSelect(
+      '''
+      SELECT mf.* FROM media_files mf
+      WHERE mf.is_missing = 0 AND $_visibleSql
+      ORDER BY mf.date_added_ms DESC, mf.id ASC
+      LIMIT ?
+      ''',
+      variables: [Variable.withInt(limit)],
+      readsFrom: {mediaFiles, mediaFolders},
+    ).watch().map((rows) => rows.map((r) => mediaFiles.map(r.data)).toList(growable: false));
   }
 
+  /// With a [type], lists only folders the user has not hidden. Without one, lists
+  /// every folder so hidden ones can be shown again.
   Stream<List<MediaFolderRow>> watchFolders({MediaType? type}) {
     return customSelect(
       type == null
@@ -481,11 +537,62 @@ class MediaLibraryDao extends DatabaseAccessor<AppDatabase> with _$MediaLibraryD
             SELECT DISTINCT f.* FROM media_folders f
             INNER JOIN media_files m ON m.folder_id = f.id
             WHERE m.media_type = ? AND m.is_missing = 0 AND f.item_count > 0
-            ORDER BY f.is_excluded ASC, LOWER(f.display_name) ASC
+              AND f.is_excluded = 0
+            ORDER BY LOWER(f.display_name) ASC
             ''',
       variables: type == null ? const [] : [Variable.withString(type.storageKey)],
       readsFrom: {mediaFolders, mediaFiles},
     ).watch().map((rows) => rows.map((r) => mediaFolders.map(r.data)).toList(growable: false));
+  }
+
+  Stream<bool> watchIsFavorite(String mediaFileId) {
+    return (select(favorites)..where((f) => f.mediaFileId.equals(mediaFileId)))
+        .watch()
+        .map((rows) => rows.isNotEmpty);
+  }
+
+  Future<MediaFolderRow?> folderById(String folderId) =>
+      (select(mediaFolders)..where((f) => f.id.equals(folderId))).getSingleOrNull();
+
+  /// Every copy in a duplicate group, with the folder each one is in.
+  Future<List<({MediaFileRow file, String folder})>> filesInDuplicateGroup(
+    DuplicateFileGroup group,
+  ) async {
+    final rows = await customSelect(
+      '''
+      SELECT mf.*, folder.relative_path AS folder_path, folder.display_name AS folder_name
+      FROM media_files mf
+      LEFT JOIN media_folders folder ON folder.id = mf.folder_id
+      WHERE mf.is_missing = 0 AND mf.display_name = ? AND mf.size_bytes = ?
+        AND COALESCE(folder.is_excluded, 0) = 0
+      ORDER BY mf.date_added_ms ASC
+      ''',
+      variables: [Variable.withString(group.displayName), Variable.withInt(group.sizeBytes)],
+    ).get();
+    return rows
+        .map(
+          (r) => (
+            file: mediaFiles.map(r.data),
+            folder: r.readNullable<String>('folder_path') ??
+                r.readNullable<String>('folder_name') ??
+                'Unknown folder',
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  /// The kind of media a folder mostly holds, so it can open in the right tab.
+  Future<MediaType?> mainTypeOfFolder(String folderId) async {
+    final row = await customSelect(
+      '''
+      SELECT media_type FROM media_files
+      WHERE folder_id = ? AND is_missing = 0
+      GROUP BY media_type ORDER BY COUNT(*) DESC LIMIT 1
+      ''',
+      variables: [Variable.withString(folderId)],
+    ).getSingleOrNull();
+    if (row == null) return null;
+    return const MediaTypeConverter().fromSql(row.read<String>('media_type'));
   }
 
   Future<void> setFolderExcluded(String folderId, bool excluded) {
@@ -501,18 +608,18 @@ class MediaLibraryDao extends DatabaseAccessor<AppDatabase> with _$MediaLibraryD
     return customSelect(
       '''
       SELECT
-        COALESCE(NULLIF(TRIM(mm.album), ''), 'Unknown Album') AS album_name,
-        COALESCE(NULLIF(TRIM(mm.artist), ''), 'Unknown Artist') AS artist_name,
+        $_albumSql AS album_name,
+        $_artistSql AS artist_name,
         COUNT(*) AS track_count,
         COALESCE(SUM(mf.size_bytes), 0) AS total_bytes,
         MIN(mf.content_uri) AS sample_uri
       FROM media_files mf
       LEFT JOIN media_metadata mm ON mm.media_file_id = mf.id
-      WHERE mf.media_type = 'audio' AND mf.is_missing = 0
+      WHERE mf.media_type = 'audio' AND mf.is_missing = 0 AND $_visibleSql
       GROUP BY album_name
       ORDER BY LOWER(album_name) ASC
       ''',
-      readsFrom: {mediaFiles, mediaMetadatas},
+      readsFrom: {mediaFiles, mediaMetadatas, mediaFolders},
     ).watch().map(
           (rows) => rows
               .map(
@@ -532,16 +639,16 @@ class MediaLibraryDao extends DatabaseAccessor<AppDatabase> with _$MediaLibraryD
     return customSelect(
       '''
       SELECT
-        COALESCE(NULLIF(TRIM(mm.artist), ''), 'Unknown Artist') AS artist_name,
+        $_artistSql AS artist_name,
         COUNT(*) AS track_count,
-        COUNT(DISTINCT COALESCE(NULLIF(TRIM(mm.album), ''), 'Unknown Album')) AS album_count
+        COUNT(DISTINCT $_albumSql) AS album_count
       FROM media_files mf
       LEFT JOIN media_metadata mm ON mm.media_file_id = mf.id
-      WHERE mf.media_type = 'audio' AND mf.is_missing = 0
+      WHERE mf.media_type = 'audio' AND mf.is_missing = 0 AND $_visibleSql
       GROUP BY artist_name
       ORDER BY LOWER(artist_name) ASC
       ''',
-      readsFrom: {mediaFiles, mediaMetadatas},
+      readsFrom: {mediaFiles, mediaMetadatas, mediaFolders},
     ).watch().map(
           (rows) => rows
               .map(
@@ -561,11 +668,11 @@ class MediaLibraryDao extends DatabaseAccessor<AppDatabase> with _$MediaLibraryD
       SELECT DISTINCT TRIM(mm.genre) AS genre_name
       FROM media_files mf
       INNER JOIN media_metadata mm ON mm.media_file_id = mf.id
-      WHERE mf.media_type = 'audio' AND mf.is_missing = 0
+      WHERE mf.media_type = 'audio' AND mf.is_missing = 0 AND $_visibleSql
         AND mm.genre IS NOT NULL AND TRIM(mm.genre) != ''
       ORDER BY LOWER(genre_name) ASC
       ''',
-      readsFrom: {mediaFiles, mediaMetadatas},
+      readsFrom: {mediaFiles, mediaMetadatas, mediaFolders},
     ).watch().map((rows) => rows.map((r) => r.read<String>('genre_name')).toList(growable: false));
   }
 
@@ -592,10 +699,10 @@ class MediaLibraryDao extends DatabaseAccessor<AppDatabase> with _$MediaLibraryD
       '''
       SELECT mf.* FROM media_files mf
       INNER JOIN favorites fav ON fav.media_file_id = mf.id
-      WHERE mf.is_missing = 0
+      WHERE mf.is_missing = 0 AND $_visibleSql
       ORDER BY fav.created_at_ms DESC
       ''',
-      readsFrom: {mediaFiles, favorites},
+      readsFrom: {mediaFiles, favorites, mediaFolders},
     ).watch().map((rows) => rows.map((r) => mediaFiles.map(r.data)).toList(growable: false));
   }
 
@@ -627,13 +734,84 @@ class MediaLibraryDao extends DatabaseAccessor<AppDatabase> with _$MediaLibraryD
     return (delete(playlists)..where((p) => p.id.equals(playlistId))).go();
   }
 
+  Future<void> renamePlaylist(String playlistId, String name) {
+    return (update(playlists)..where((p) => p.id.equals(playlistId))).write(
+      PlaylistsCompanion(
+        name: Value(name.trim()),
+        updatedAtMs: Value(DateTime.now().millisecondsSinceEpoch),
+      ),
+    );
+  }
+
+  Stream<List<PlaylistSummary>> watchPlaylistSummaries() {
+    return customSelect(
+      '''
+      SELECT p.id AS id, p.name AS name, (
+        SELECT COUNT(*) FROM playlist_items pi
+        INNER JOIN media_files mf ON mf.id = pi.media_file_id
+        WHERE pi.playlist_id = p.id AND mf.is_missing = 0 AND $_visibleSql
+      ) AS track_count
+      FROM playlists p
+      ORDER BY p.updated_at_ms DESC
+      ''',
+      readsFrom: {playlists, playlistItems, mediaFiles, mediaFolders},
+    ).watch().map(
+          (rows) => rows
+              .map(
+                (r) => PlaylistSummary(
+                  id: r.read<String>('id'),
+                  name: r.read<String>('name'),
+                  trackCount: r.read<int>('track_count'),
+                ),
+              )
+              .toList(growable: false),
+        );
+  }
+
+  /// Appends songs in the given order, skipping any already in the playlist.
+  /// Returns how many were added.
+  Future<int> addToPlaylist(String playlistId, List<String> mediaFileIds) {
+    return transaction(() async {
+      final existing = await (select(playlistItems)
+            ..where((i) => i.playlistId.equals(playlistId)))
+          .get();
+      final known = existing.map((i) => i.mediaFileId).toSet();
+      var position = existing.fold<int>(-1, (max, i) => i.position > max ? i.position : max);
+      final now = DateTime.now().millisecondsSinceEpoch;
+      var added = 0;
+      for (final id in mediaFileIds) {
+        if (!known.add(id)) continue;
+        await into(playlistItems).insert(
+          PlaylistItemsCompanion.insert(
+            playlistId: playlistId,
+            mediaFileId: id,
+            position: ++position,
+            addedAtMs: now,
+          ),
+        );
+        added++;
+      }
+      if (added > 0) {
+        await (update(playlists)..where((p) => p.id.equals(playlistId)))
+            .write(PlaylistsCompanion(updatedAtMs: Value(now)));
+      }
+      return added;
+    });
+  }
+
+  Future<void> removeFromPlaylist(String playlistId, String mediaFileId) {
+    return (delete(playlistItems)
+          ..where((i) => i.playlistId.equals(playlistId) & i.mediaFileId.equals(mediaFileId)))
+        .go();
+  }
+
   Future<List<DuplicateFileGroup>> findPotentialDuplicates({MediaType? type}) async {
     final rows = await customSelect(
       type == null
           ? '''
             SELECT display_name, size_bytes, COUNT(*) AS cnt
-            FROM media_files
-            WHERE is_missing = 0 AND size_bytes > 0
+            FROM media_files mf
+            WHERE $_visibleSql AND is_missing = 0 AND size_bytes > 0
             GROUP BY display_name, size_bytes
             HAVING COUNT(*) > 1
             ORDER BY size_bytes DESC
@@ -641,8 +819,8 @@ class MediaLibraryDao extends DatabaseAccessor<AppDatabase> with _$MediaLibraryD
             '''
           : '''
             SELECT display_name, size_bytes, COUNT(*) AS cnt
-            FROM media_files
-            WHERE is_missing = 0 AND size_bytes > 0 AND media_type = ?
+            FROM media_files mf
+            WHERE $_visibleSql AND is_missing = 0 AND size_bytes > 0 AND media_type = ?
             GROUP BY display_name, size_bytes
             HAVING COUNT(*) > 1
             ORDER BY size_bytes DESC
@@ -683,7 +861,7 @@ class MediaLibraryDao extends DatabaseAccessor<AppDatabase> with _$MediaLibraryD
       '''
       SELECT mf.* FROM media_files mf
       LEFT JOIN media_metadata mm ON mm.media_file_id = mf.id
-      WHERE mf.is_missing = 0
+      WHERE mf.is_missing = 0 AND $_visibleSql
         ${type != null ? 'AND mf.media_type = ?' : ''}
         AND (
           LOWER(mf.title) LIKE ?
@@ -707,7 +885,7 @@ class MediaLibraryDao extends DatabaseAccessor<AppDatabase> with _$MediaLibraryD
     final rows = await customSelect(
       '''
       SELECT * FROM media_folders
-      WHERE item_count > 0 AND (LOWER(display_name) LIKE ? OR LOWER(COALESCE(relative_path, '')) LIKE ?)
+      WHERE item_count > 0 AND is_excluded = 0 AND (LOWER(display_name) LIKE ? OR LOWER(COALESCE(relative_path, '')) LIKE ?)
       ORDER BY LOWER(display_name) ASC
       LIMIT ?
       ''',

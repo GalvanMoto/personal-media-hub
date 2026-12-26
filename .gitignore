@@ -8,6 +8,7 @@
 build/
 build-artifacts/
 coverage/
+test_screenshots/out/
 *.iml
 
 # Generated code (regenerated deterministically in CI via pigeon & build_runner)

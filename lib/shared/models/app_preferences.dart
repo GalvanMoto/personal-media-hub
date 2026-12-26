@@ -7,8 +7,8 @@ import '../../core/theme/app_theme.dart';
 @immutable
 class AppPreferences {
   const AppPreferences({
-    this.themePreset = AppThemePreset.amoled,
-    this.accentColor = AppAccentColor.indigo,
+    this.themePreset = AppThemePreset.system,
+    this.accentColor = AppAccentColor.phone,
     this.defaultTabIndex = 0,
     this.animationsEnabled = true,
     this.hapticsEnabled = true,

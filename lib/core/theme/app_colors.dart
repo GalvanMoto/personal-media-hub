@@ -1,79 +1,66 @@
 import 'package:flutter/material.dart';
 
-/// Original visual palette for Personal Media Hub.
-///
-/// Offers three cohesive themes:
-/// - **AMOLED Black** (default): true `#000000` canvas, razor-thin borders, zero glow bloat.
-/// - **Dark Charcoal**: deep slate layered surfaces for low-contrast ambient viewing.
-/// - **Light**: crisp daylight alabaster canvas with deep indigo accent contrast.
+/// Base palette. Surfaces are neutral (no blue tint) so the accent, which can come
+/// from the phone's wallpaper, is the only colour that sets the mood.
 abstract final class AppColors {
-  // Deep charcoal dark theme surfaces
-  static const Color darkBackground = Color(0xFF0B0D12);
-  static const Color darkSurface = Color(0xFF12151D);
-  static const Color darkSurfaceElevated = Color(0xFF181C26);
-  static const Color darkSurfaceHigh = Color(0xFF212633);
-  static const Color darkBorder = Color(0xFF2A3040);
-  static const Color darkBorderSubtle = Color(0xFF1D222E);
+  // Dark grey
+  static const Color darkBackground = Color(0xFF141414);
+  static const Color darkSurface = Color(0xFF1A1A1A);
+  static const Color darkSurfaceElevated = Color(0xFF242424);
+  static const Color darkSurfaceHigh = Color(0xFF323232);
+  static const Color darkBorder = Color(0xFF474747);
+  static const Color darkBorderSubtle = Color(0xFF333333);
 
-  // True AMOLED black surfaces (zero-power pixels on OLED panels)
+  // True black, with cards lifted clearly off the canvas
   static const Color amoledBackground = Color(0xFF000000);
-  static const Color amoledSurface = Color(0xFF08090C);
-  static const Color amoledSurfaceElevated = Color(0xFF101218);
-  static const Color amoledSurfaceHigh = Color(0xFF171B24);
-  static const Color amoledBorder = Color(0xFF222733);
-  static const Color amoledBorderSubtle = Color(0xFF141821);
+  static const Color amoledSurface = Color(0xFF101010);
+  static const Color amoledSurfaceElevated = Color(0xFF1B1B1B);
+  static const Color amoledSurfaceHigh = Color(0xFF2A2A2A);
+  static const Color amoledBorder = Color(0xFF404040);
+  static const Color amoledBorderSubtle = Color(0xFF2B2B2B);
 
-  // Clean light theme surfaces
-  static const Color lightBackground = Color(0xFFF5F6FA);
-  static const Color lightSurface = Color(0xFFFFFFFF);
+  // Light: grey canvas, white cards
+  static const Color lightBackground = Color(0xFFF2F2F2);
+  static const Color lightSurface = Color(0xFFFAFAFA);
   static const Color lightSurfaceElevated = Color(0xFFFFFFFF);
-  static const Color lightSurfaceHigh = Color(0xFFECEFF6);
-  static const Color lightBorder = Color(0xFFD7DCE8);
-  static const Color lightBorderSubtle = Color(0xFFE6EAF2);
+  static const Color lightSurfaceHigh = Color(0xFFE8E8E8);
+  static const Color lightBorder = Color(0xFFCFCFCF);
+  static const Color lightBorderSubtle = Color(0xFFE6E6E6);
 
-  // Dark / AMOLED accents (restrained cool periwinkle + crisp mint-teal)
-  static const Color primary = Color(0xFF7B9CFF);
-  static const Color primaryMuted = Color(0xFF5672CC);
-  static const Color primaryContainer = Color(0xFF19233D);
-  static const Color secondary = Color(0xFF45DFBF);
-  static const Color secondaryContainer = Color(0xFF0F2B27);
+  // Ink on dark
+  static const Color textPrimary = Color(0xFFF2F2F2);
+  static const Color textSecondary = Color(0xFFB0B0B0);
+  static const Color textTertiary = Color(0xFF8C8C8C);
+  static const Color textDisabled = Color(0xFF5C5C5C);
 
-  // Light accents (strong WCAG AA contrast on white/off-white)
-  static const Color lightPrimary = Color(0xFF3355D4);
-  static const Color lightPrimaryMuted = Color(0xFF2742AA);
-  static const Color lightPrimaryContainer = Color(0xFFE4EAFF);
-  static const Color lightSecondary = Color(0xFF0B8A72);
-  static const Color lightSecondaryContainer = Color(0xFFD7F3EC);
+  // Ink on light
+  static const Color lightTextPrimary = Color(0xFF141414);
+  static const Color lightTextSecondary = Color(0xFF555555);
+  static const Color lightTextTertiary = Color(0xFF6B6B6B);
+  static const Color lightTextDisabled = Color(0xFFA6A6A6);
 
-  // Dark / AMOLED ink hierarchy
-  static const Color textPrimary = Color(0xFFF2F4FA);
-  static const Color textSecondary = Color(0xFFA4AEC2);
-  static const Color textTertiary = Color(0xFF6F7A91);
-  static const Color textDisabled = Color(0xFF4B5364);
+  // Media hues and feedback on dark. Video uses info, music secondary,
+  // photos success, folders warning.
+  static const Color secondary = Color(0xFFA993FF);
+  static const Color secondaryContainer = Color(0xFF2A2442);
+  static const Color success = Color(0xFF4CCB84);
+  static const Color successContainer = Color(0xFF17301F);
+  static const Color warning = Color(0xFFFFB84D);
+  static const Color warningContainer = Color(0xFF362810);
+  static const Color error = Color(0xFFFF7A6E);
+  static const Color errorContainer = Color(0xFF3B1916);
+  static const Color info = Color(0xFF6AA6FF);
+  static const Color infoContainer = Color(0xFF172943);
 
-  // Light ink hierarchy
-  static const Color lightTextPrimary = Color(0xFF10141E);
-  static const Color lightTextSecondary = Color(0xFF4A5368);
-  static const Color lightTextTertiary = Color(0xFF6F788C);
-  static const Color lightTextDisabled = Color(0xFFA1A9B8);
-
-  // Semantic feedback (dark / AMOLED)
-  static const Color success = Color(0xFF4ADE80);
-  static const Color successContainer = Color(0xFF0F291A);
-  static const Color warning = Color(0xFFFBBF24);
-  static const Color warningContainer = Color(0xFF2B210B);
-  static const Color error = Color(0xFFF87171);
-  static const Color errorContainer = Color(0xFF2E1416);
-  static const Color info = Color(0xFF60A5FA);
-  static const Color infoContainer = Color(0xFF102136);
-
-  // Semantic feedback (light)
-  static const Color lightSuccess = Color(0xFF15803D);
-  static const Color lightSuccessContainer = Color(0xFFDCFCE7);
-  static const Color lightWarning = Color(0xFFB45309);
-  static const Color lightWarningContainer = Color(0xFFFEF3C7);
-  static const Color lightError = Color(0xFFB91C1C);
-  static const Color lightErrorContainer = Color(0xFFFEE2E2);
-  static const Color lightInfo = Color(0xFF1D4ED8);
-  static const Color lightInfoContainer = Color(0xFFDBEAFE);
+  // Media hues and feedback on light
+  static const Color lightSecondary = Color(0xFF6A4BD8);
+  static const Color lightSecondaryContainer = Color(0xFFECE6FF);
+  static const Color lightSuccess = Color(0xFF14804A);
+  static const Color lightSuccessContainer = Color(0xFFDCF5E6);
+  static const Color lightWarning = Color(0xFFA85B00);
+  static const Color lightWarningContainer = Color(0xFFFFEFD6);
+  static const Color lightError = Color(0xFFC62B20);
+  static const Color lightErrorContainer = Color(0xFFFFE3E0);
+  static const Color lightInfo = Color(0xFF1F62D6);
+  static const Color lightInfoContainer = Color(0xFFDFEAFF);
 }

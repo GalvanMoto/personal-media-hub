@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../../core/theme/app_motion.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_theme.dart';
+import 'glass.dart';
 
-/// Base interactive card providing crisp border, subtle press feedback,
-/// and reduced-motion compliance.
-class MediaCard extends StatefulWidget {
+/// Solid card with a soft contour edge. Interactive cards give slightly on press.
+class MediaCard extends StatelessWidget {
   const MediaCard({
     required this.child,
     this.onTap,
@@ -14,7 +13,6 @@ class MediaCard extends StatefulWidget {
     this.selected = false,
     this.padding = EdgeInsets.zero,
     this.borderRadius = AppSpacing.borderRadiusLg,
-    this.animationsEnabled = true,
     super.key,
   });
 
@@ -24,53 +22,29 @@ class MediaCard extends StatefulWidget {
   final bool selected;
   final EdgeInsetsGeometry padding;
   final BorderRadius borderRadius;
-  final bool animationsEnabled;
-
-  @override
-  State<MediaCard> createState() => _MediaCardState();
-}
-
-class _MediaCardState extends State<MediaCard> {
-  bool _pressed = false;
-
-  void _setPressed(bool value) {
-    if (_pressed == value || !mounted) return;
-    setState(() => _pressed = value);
-  }
 
   @override
   Widget build(BuildContext context) {
     final surfaces = context.surfaces;
-    final interactive = widget.onTap != null || widget.onLongPress != null;
-    final duration = AppMotion.effective(
-      context,
-      AppMotion.fast,
-      animationsEnabled: widget.animationsEnabled,
-    );
+    final interactive = onTap != null || onLongPress != null;
+    final content = Padding(padding: padding, child: child);
 
-    final borderColor = widget.selected
-        ? surfaces.accent
-        : surfaces.borderSubtle;
-
-    return AnimatedScale(
-      scale: interactive && _pressed ? 0.98 : 1.0,
-      duration: duration,
-      curve: AppMotion.standard,
-      child: Material(
-        color: widget.selected ? surfaces.accentContainer : surfaces.surfaceElevated,
-        shape: RoundedRectangleBorder(
-          borderRadius: widget.borderRadius,
-          side: BorderSide(color: borderColor, width: widget.selected ? 1.5 : 1),
+    return PressScale(
+      enabled: interactive,
+      scale: 0.98,
+      child: CustomPaint(
+        foregroundPainter: ContourPainter(
+          borderRadius: borderRadius,
+          brightness: Theme.of(context).brightness,
+          selected: selected ? surfaces.accent : null,
         ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: widget.onTap,
-          onLongPress: widget.onLongPress,
-          onHighlightChanged: interactive ? _setPressed : null,
-          child: Padding(
-            padding: widget.padding,
-            child: widget.child,
-          ),
+        child: Material(
+          color: selected ? surfaces.accentContainer : surfaces.surfaceElevated,
+          borderRadius: borderRadius,
+          clipBehavior: Clip.antiAlias,
+          child: interactive
+              ? InkWell(onTap: onTap, onLongPress: onLongPress, child: content)
+              : content,
         ),
       ),
     );

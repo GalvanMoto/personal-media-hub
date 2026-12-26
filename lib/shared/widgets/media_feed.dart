@@ -1,0 +1,452 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/database/converters.dart';
+import '../../core/database/daos/media_library_dao.dart';
+import '../../core/di/providers.dart';
+import '../../core/platform/generated/system_api.g.dart';
+import '../../core/theme/app_motion.dart';
+import '../../core/theme/app_spacing.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/utilities/formatters.dart';
+import '../media_actions.dart';
+import 'action_sheets.dart';
+import 'app_empty_state.dart';
+import 'app_page.dart';
+import 'real_thumbnail.dart';
+
+/// What a list of media shows. Compared by value, so a rebuild with the same query
+/// keeps the running database subscription.
+typedef MediaQueryArgs = ({
+  MediaType type,
+  String search,
+  bool favorites,
+  String? folderId,
+  String? album,
+  String? artist,
+  String? genre,
+  String? playlistId,
+  String sortBy,
+  bool ascending,
+  int limit,
+});
+
+/// Live list of media as a sliver. Keeps showing the previous items while a changed
+/// query loads, so typing or loading more never flashes.
+class MediaFeed extends ConsumerStatefulWidget {
+  const MediaFeed({
+    required this.query,
+    required this.builder,
+    required this.loading,
+    required this.empty,
+    super.key,
+  });
+
+  final MediaQueryArgs query;
+  final Widget Function(BuildContext context, List<IndexedMediaItem> items) builder;
+  final Widget loading;
+  final Widget empty;
+
+  @override
+  ConsumerState<MediaFeed> createState() => _MediaFeedState();
+}
+
+class _MediaFeedState extends ConsumerState<MediaFeed> {
+  late Stream<List<IndexedMediaItem>> _stream = _open();
+
+  Stream<List<IndexedMediaItem>> _open() {
+    final q = widget.query;
+    return ref.read(mediaLibraryDaoProvider).watchMediaPage(
+          mediaType: q.type,
+          searchQuery: q.search,
+          favoritesOnly: q.favorites,
+          folderId: q.folderId,
+          album: q.album,
+          artist: q.artist,
+          genre: q.genre,
+          playlistId: q.playlistId,
+          sortBy: q.sortBy,
+          ascending: q.ascending,
+          limit: q.limit,
+        );
+  }
+
+  @override
+  void didUpdateWidget(MediaFeed oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.query != widget.query) _stream = _open();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<List<IndexedMediaItem>>(
+      stream: _stream,
+      builder: (context, snapshot) {
+        final items = snapshot.data;
+        if (snapshot.hasError) {
+          return LoadErrorSliver(onRetry: () => setState(() => _stream = _open()));
+        }
+        if (items == null) return widget.loading;
+        if (items.isEmpty) return widget.empty;
+        return widget.builder(context, items);
+      },
+    );
+  }
+}
+
+/// Same message and way out wherever part of the library cannot be read.
+class LoadErrorSliver extends StatelessWidget {
+  const LoadErrorSliver({required this.onRetry, super.key});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => PageMessage(
+        child: AppEmptyState(
+          icon: Icons.error_outline_rounded,
+          title: "This list didn't load",
+          description: 'Your files are safe. Try loading it again.',
+          accentColor: context.surfaces.error,
+          actionLabel: 'Try again',
+          onAction: onRetry,
+        ),
+      );
+}
+
+/// Shown in place of a library the app is not allowed to read yet.
+class AccessGate extends ConsumerWidget {
+  const AccessGate({
+    required this.permission,
+    required this.icon,
+    required this.color,
+    required this.what,
+    required this.description,
+    super.key,
+  });
+
+  final PermissionEntryDto? permission;
+  final IconData icon;
+  final Color color;
+
+  /// "videos", "music" or "photos".
+  final String what;
+  final String description;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final needsSettings = permission?.canRequestInApp == false;
+    return PageMessage(
+      child: AppEmptyState(
+        icon: icon,
+        accentColor: color,
+        title: 'Allow access to your $what',
+        description: needsSettings
+            ? 'Access is turned off. Open Settings, then Permissions, to turn it on.'
+            : description,
+        actionLabel: needsSettings ? 'Open Settings' : 'Allow access',
+        onAction: () => requestAccess(ref, permission),
+      ),
+    );
+  }
+}
+
+/// The library has no files of this kind, or is still being read.
+class EmptyLibrary extends ConsumerWidget {
+  const EmptyLibrary({required this.icon, required this.what, super.key});
+
+  final IconData icon;
+  final String what;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scanning = ref.watch(mediaSyncProvider.select((s) => s.isScanning));
+    return PageMessage(
+      child: AppEmptyState(
+        icon: icon,
+        title: scanning ? 'Looking for $what' : 'No $what here yet',
+        description: scanning
+            ? 'They show up here as they are found.'
+            : 'New $what on this phone show up here. Scan now if something is missing.',
+        actionLabel: scanning ? null : 'Scan now',
+        onAction: () => ref.read(mediaSyncProvider.notifier).startFullScan(),
+      ),
+    );
+  }
+}
+
+/// Artwork with everything drawn on top of it: length, favourite and selection.
+class MediaThumb extends StatelessWidget {
+  const MediaThumb({
+    required this.contentUri,
+    required this.type,
+    this.borderRadius = AppSpacing.borderRadiusMd,
+    this.durationMs,
+    this.isFavorite = false,
+    this.selecting = false,
+    this.selected = false,
+    this.iconSize = 26,
+    super.key,
+  });
+
+  final String contentUri;
+  final MediaType type;
+  final BorderRadius borderRadius;
+  final int? durationMs;
+  final bool isFavorite;
+  final bool selecting;
+  final bool selected;
+  final double iconSize;
+
+  static IconData iconFor(MediaType type) => switch (type) {
+        MediaType.video => Icons.movie_outlined,
+        MediaType.audio => Icons.music_note_rounded,
+        MediaType.image => Icons.image_outlined,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final surfaces = context.surfaces;
+    final duration = durationMs;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        AnimatedScale(
+          scale: selected ? 0.9 : 1,
+          duration: AppMotion.effective(context, AppMotion.medium),
+          curve: AppMotion.elastic,
+          child: RealThumbnail(
+            contentUri: contentUri,
+            mediaType: type.storageKey,
+            borderRadius: borderRadius,
+            fallbackIcon: iconFor(type),
+            iconSize: iconSize,
+          ),
+        ),
+        if (duration != null && duration > 0)
+          Positioned(
+            right: 6,
+            bottom: 6,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.62),
+                borderRadius: AppSpacing.borderRadiusPill,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                child: Text(
+                  AppFormatters.formatDuration(Duration(milliseconds: duration)),
+                  style: Theme.of(context).textTheme.labelSmall!.copyWith(color: Colors.white),
+                ),
+              ),
+            ),
+          ),
+        if (isFavorite && !selecting)
+          const Positioned(
+            left: 6,
+            bottom: 6,
+            child: Icon(
+              Icons.favorite_rounded,
+              size: 15,
+              color: Colors.white,
+              shadows: [Shadow(blurRadius: 6)],
+            ),
+          ),
+        if (selecting)
+          Positioned(
+            top: 6,
+            right: 6,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: selected ? surfaces.accent : Colors.black.withValues(alpha: 0.35),
+                border: Border.all(color: selected ? surfaces.accent : Colors.white, width: 1.5),
+              ),
+              child: SizedBox.square(
+                dimension: 20,
+                child:
+                    selected ? Icon(Icons.check_rounded, size: 15, color: surfaces.onAccent) : null,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Folder shown as its newest picture with a name and count beneath.
+class FolderTile extends ConsumerWidget {
+  const FolderTile({
+    required this.folderId,
+    required this.name,
+    required this.caption,
+    required this.type,
+    required this.onTap,
+    super.key,
+  });
+
+  final String folderId;
+  final String name;
+  final String caption;
+  final MediaType type;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cover = ref.watch(folderCoverProvider((type: type, folderId: folderId))).asData?.value;
+    return CoverTile(
+      title: name,
+      caption: caption,
+      onTap: onTap,
+      cover: cover == null
+          ? DecoratedBox(
+              decoration: BoxDecoration(
+                color: context.surfaces.surfaceHigh,
+                borderRadius: AppSpacing.borderRadiusLg,
+              ),
+              child: Icon(Icons.folder_rounded, color: context.surfaces.folder, size: 34),
+            )
+          : MediaThumb(
+              contentUri: cover.file.contentUri,
+              type: type,
+              borderRadius: AppSpacing.borderRadiusLg,
+            ),
+    );
+  }
+}
+
+/// Square cover with two lines beneath. Lay out with [CoverGrid].
+class CoverTile extends StatelessWidget {
+  const CoverTile({
+    required this.title,
+    required this.caption,
+    required this.cover,
+    required this.onTap,
+    super.key,
+  });
+
+  final String title;
+  final String caption;
+  final Widget cover;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Semantics(
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: AppSpacing.borderRadiusLg,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AspectRatio(aspectRatio: 1, child: cover),
+            const SizedBox(height: AppSpacing.xs),
+            Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: textTheme.titleSmall),
+            Text(caption, maxLines: 1, overflow: TextOverflow.ellipsis, style: textTheme.bodySmall),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Grid of [CoverTile]s sized for the width and the user's text size.
+class CoverGrid extends StatelessWidget {
+  const CoverGrid({
+    required this.layout,
+    required this.itemCount,
+    required this.itemBuilder,
+    super.key,
+  });
+
+  final PageLayout layout;
+  final int itemCount;
+  final NullableIndexedWidgetBuilder itemBuilder;
+
+  @override
+  Widget build(BuildContext context) {
+    final columns = layout.columns(150, min: 2);
+    const gap = AppSpacing.md;
+    final cell = (layout.contentWidth - gap * (columns - 1)) / columns;
+    return SliverPadding(
+      padding: layout.padding,
+      sliver: SliverGrid.builder(
+        itemCount: itemCount,
+        itemBuilder: itemBuilder,
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: columns,
+          crossAxisSpacing: gap,
+          mainAxisSpacing: AppSpacing.xs,
+          mainAxisExtent: cell + MediaQuery.textScalerOf(context).scale(44) + 16,
+        ),
+      ),
+    );
+  }
+}
+
+/// The floating bar for picked items, shared by Videos, Music and Photos.
+class MediaSelectionBar extends StatelessWidget {
+  const MediaSelectionBar({
+    required this.count,
+    required this.onClear,
+    required this.onSelectAll,
+    required this.onShare,
+    this.onAddToPlaylist,
+    this.onDelete,
+    super.key,
+  });
+
+  final int count;
+  final VoidCallback onClear;
+  final VoidCallback onSelectAll;
+  final VoidCallback onShare;
+  final VoidCallback? onAddToPlaylist;
+  final VoidCallback? onDelete;
+
+  @override
+  Widget build(BuildContext context) => SelectionBar(
+        count: count,
+        onClear: onClear,
+        actions: [
+          IconButton(
+            tooltip: 'Select all',
+            onPressed: onSelectAll,
+            icon: const Icon(Icons.select_all_rounded),
+          ),
+          if (onAddToPlaylist != null)
+            IconButton(
+              tooltip: 'Add to playlist',
+              onPressed: onAddToPlaylist,
+              icon: const Icon(Icons.playlist_add_rounded),
+            ),
+          IconButton(
+            tooltip: 'Share',
+            onPressed: onShare,
+            icon: const Icon(Icons.share_outlined),
+          ),
+          if (onDelete != null)
+            IconButton(
+              tooltip: 'Delete',
+              onPressed: onDelete,
+              color: context.surfaces.error,
+              icon: const Icon(Icons.delete_outline_rounded),
+            ),
+        ],
+      );
+}
+
+/// Opens the menu for one item.
+class MoreButton extends StatelessWidget {
+  const MoreButton({required this.onPressed, super.key});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: 'More',
+        onPressed: onPressed,
+        visualDensity: VisualDensity.compact,
+        icon: Icon(Icons.more_vert_rounded, size: 20, color: context.surfaces.textSecondary),
+      );
+}

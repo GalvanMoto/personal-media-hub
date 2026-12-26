@@ -19,6 +19,33 @@ void main() {
     expect(light.colorScheme.primary, AppAccentColor.rose.lightColor);
   });
 
+  test('Match phone follows the phone brightness and wallpaper accent', () {
+    const palette = SystemPalette(
+      darkAccent: Color(0xFFFFB3AD),
+      onDarkAccent: Color(0xFF68000D),
+      darkContainer: Color(0xFF350E17),
+      lightAccent: Color(0xFFB32829),
+      lightContainer: Color(0xFFFFDAD6),
+    );
+    ThemeData build(Brightness brightness, {AppAccentColor accent = AppAccentColor.phone}) =>
+        AppTheme.build(
+          AppThemePreset.system,
+          accent: accent,
+          systemPalette: palette,
+          platformBrightness: brightness,
+        );
+
+    final night = build(Brightness.dark);
+    expect(night.scaffoldBackgroundColor, AppColors.amoledBackground);
+    expect(night.colorScheme.primary, palette.darkAccent);
+    final day = build(Brightness.light);
+    expect(day.scaffoldBackgroundColor, AppColors.lightBackground);
+    expect(day.colorScheme.primary, palette.lightAccent);
+    // A chosen accent wins over the wallpaper.
+    final teal = build(Brightness.dark, accent: AppAccentColor.teal);
+    expect(teal.colorScheme.primary, AppAccentColor.teal.darkColor);
+  });
+
   testWidgets('AppEmptyState renders title, description, and optional action', (tester) async {
     var tapped = false;
 

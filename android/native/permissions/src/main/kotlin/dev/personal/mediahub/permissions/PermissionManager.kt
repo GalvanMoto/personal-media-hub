@@ -70,7 +70,7 @@ class PermissionManager(private val context: Context) {
                     Manifest.permission.READ_EXTERNAL_STORAGE
                 },
                 title = "Videos",
-                rationale = "Indexes local videos via Android MediaStore without copying files.",
+                rationale = "Shows the videos on this phone. Nothing is copied or uploaded.",
                 applicable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
             ),
             buildSimpleEntry(
@@ -82,7 +82,7 @@ class PermissionManager(private val context: Context) {
                 },
                 category = "Media",
                 title = "Audio & Music",
-                rationale = "Indexes local songs, albums, artists, and artwork via MediaStore.",
+                rationale = "Shows your songs, albums and artists.",
                 applicable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
             ),
             buildMediaVisualEntry(
@@ -93,7 +93,7 @@ class PermissionManager(private val context: Context) {
                     Manifest.permission.READ_EXTERNAL_STORAGE
                 },
                 title = "Photos & Images",
-                rationale = "Indexes local photos and supports Android selected-photo access.",
+                rationale = "Shows your photos. You can share all of them or only the ones you pick.",
                 applicable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
             ),
             buildSimpleEntry(
@@ -101,7 +101,7 @@ class PermissionManager(private val context: Context) {
                 permission = Manifest.permission.READ_EXTERNAL_STORAGE,
                 category = "Media",
                 title = "Shared Storage (Android 8–12)",
-                rationale = "Legacy read permission used only below Android 13.",
+                rationale = "Shows the videos, music and photos on this phone.",
                 applicable = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU,
             ),
             buildSimpleEntry(
@@ -113,7 +113,7 @@ class PermissionManager(private val context: Context) {
                 },
                 category = "Media",
                 title = "Photo Location (EXIF GPS)",
-                rationale = "Optional. Allows displaying original GPS coordinates inside EXIF metadata.",
+                rationale = "Optional. Shows where a photo was taken in its details.",
                 applicable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q,
             ),
             buildNotificationEntry(),
@@ -126,7 +126,7 @@ class PermissionManager(private val context: Context) {
                 },
                 category = "Casting & Devices",
                 title = "Nearby Wi-Fi Devices",
-                rationale = "Optional. Prepared for local TV & DLNA discovery (never used for location).",
+                rationale = "Optional. For finding TVs on your Wi-Fi once casting is added. Never used for location.",
                 applicable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
             ),
             buildSimpleEntry(
@@ -138,7 +138,7 @@ class PermissionManager(private val context: Context) {
                 },
                 category = "Casting & Devices",
                 title = "Bluetooth Audio Devices",
-                rationale = "Optional. Displays connected headset names in Diagnostics.",
+                rationale = "Optional. Shows the name of a connected headset in Device info.",
                 applicable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
             ),
         )
@@ -266,7 +266,7 @@ class PermissionManager(private val context: Context) {
             },
             category = "Notifications",
             title = "Notifications",
-            rationale = "Shows real library scan progress and prepares playback/upload notifications.",
+            rationale = "Shows progress while your library is being scanned.",
             status = status,
             canRequestInApp = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 status != PermissionState.PERMANENTLY_DENIED &&

@@ -1,0 +1,175 @@
+@Tags(['screenshots'])
+library;
+
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:personal_media_hub/core/database/app_database.dart';
+import 'package:personal_media_hub/core/platform/generated/system_api.g.dart';
+import 'package:personal_media_hub/core/router/app_routes.dart';
+import 'package:personal_media_hub/core/theme/app_theme.dart';
+
+import '../test/support/test_app.dart';
+
+/// Pictures of the main pages for review. Run with `--update-goldens`; the images are
+/// output, not something to compare against. The artwork is generated here.
+void main() {
+  late AppDatabase db;
+  late Directory artwork;
+
+  Future<void> loadFont(String family, List<String> files) async {
+    final root = Platform.environment['FLUTTER_ROOT'];
+    final loader = FontLoader(family);
+    for (final file in files) {
+      final bytes = File('$root/bin/cache/artifacts/material_fonts/$file').readAsBytesSync();
+      loader.addFont(Future.value(ByteData.sublistView(bytes)));
+    }
+    await loader.load();
+  }
+
+  Future<void> paintArtwork(int i) async {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    const size = 320.0;
+    final hue = (i * 47) % 360.0;
+    Color tone(double h, double s, double l) => HSLColor.fromAHSL(1, h % 360, s, l).toColor();
+    canvas
+      ..drawRect(
+        const Rect.fromLTWH(0, 0, size, size),
+        Paint()
+          ..shader = ui.Gradient.linear(
+            Offset.zero,
+            const Offset(0, size),
+            [tone(hue, 0.5, 0.68), tone(hue + 30, 0.45, 0.38)],
+          ),
+      )
+      ..drawCircle(Offset(70 + (i * 53) % 180, 95), 34, Paint()..color = tone(hue + 40, 0.8, 0.86));
+    final hills = Path()
+      ..moveTo(0, 210)
+      ..quadraticBezierTo(90, 150 + i % 5 * 12, 180, 220)
+      ..quadraticBezierTo(250, 260, size, 190)
+      ..lineTo(size, size)
+      ..lineTo(0, size)
+      ..close();
+    canvas.drawPath(hills, Paint()..color = tone(hue + 200, 0.35, 0.24));
+    final image = await recorder.endRecording().toImage(320, 320);
+    final png = await image.toByteData(format: ui.ImageByteFormat.png);
+    File('${artwork.path}/$i.png').writeAsBytesSync(png!.buffer.asUint8List());
+  }
+
+  setUpAll(() async {
+    const roboto = ['Roboto-Regular.ttf', 'Roboto-Medium.ttf', 'Roboto-Bold.ttf'];
+    await loadFont('sans-serif', roboto);
+    await loadFont('Roboto', roboto);
+    await loadFont('MaterialIcons', ['MaterialIcons-Regular.otf']);
+    artwork = Directory.systemTemp.createTempSync('artwork');
+  });
+  setUp(() => db = memoryDatabase());
+  tearDown(() => db.close());
+  tearDownAll(() => artwork.deleteSync(recursive: true));
+
+  // The accent this phone's wallpaper gives.
+  const palette = SystemPalette(
+    darkAccent: Color(0xFFFFB3AD),
+    onDarkAccent: Color(0xFF68000D),
+    darkContainer: Color(0xFF4A1218),
+    lightAccent: Color(0xFFB32829),
+    lightContainer: Color(0xFFFFDAD6),
+  );
+
+  Future<void> shoot(
+    WidgetTester tester,
+    String set,
+    Map<String, String> pages, {
+    required Size size,
+    Brightness brightness = Brightness.dark,
+    bool withLibrary = true,
+  }) async {
+    debugDisableShadows = false;
+    await tester.runAsync(() async {
+      for (var i = 0; i < 12; i++) {
+        await paintArtwork(i);
+      }
+    });
+    if (withLibrary) await db.mediaLibraryDao.upsertMediaBatch(sampleLibrary());
+    await pumpApp(
+      tester,
+      db: db,
+      platform: TestPlatform(
+        permissions: withLibrary ? mediaPermissions(PermissionStatusDto.granted) : null,
+        thumbnailFor: (uri) => '${artwork.path}/${uri.hashCode.abs() % 12}.png',
+      ),
+      size: size,
+      textScale: 0.9,
+      brightness: brightness,
+      palette: palette,
+    );
+    final router = GoRouter.of(tester.element(find.byType(Scaffold).first));
+    for (final MapEntry(key: name, value: route) in pages.entries) {
+      router.go(route);
+      await tester.pumpAndSettle();
+      // Real time for image files to be read and decoded.
+      for (var i = 0; i < 4; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
+        await tester.pumpAndSettle();
+      }
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('out/$set-$name.png'),
+      );
+    }
+    debugDisableShadows = true;
+  }
+
+  const main = {
+    'home': AppRoutes.home,
+    'videos': AppRoutes.videos,
+    'music': AppRoutes.audio,
+    'photos': AppRoutes.photos,
+    'browse': AppRoutes.browse,
+  };
+
+  testWidgets('phone, night', (tester) async {
+    await shoot(
+      tester,
+      'night',
+      {
+        ...main,
+        'settings': AppRoutes.settings,
+        'permissions': AppRoutes.settingsPermissions,
+      },
+      size: const Size(411, 904),
+    );
+  });
+
+  testWidgets('phone, day', (tester) async {
+    await shoot(
+      tester,
+      'day',
+      {...main, 'settings': AppRoutes.settings},
+      size: const Size(411, 904),
+      brightness: Brightness.light,
+    );
+  });
+
+  testWidgets('phone, first run', (tester) async {
+    await shoot(tester, 'first-run', main, size: const Size(411, 904), withLibrary: false);
+  });
+
+  testWidgets('phone, landscape', (tester) async {
+    await shoot(tester, 'landscape', main, size: const Size(904, 411));
+  });
+
+  testWidgets('tablet', (tester) async {
+    await shoot(
+      tester,
+      'tablet',
+      {...main, 'settings': AppRoutes.settings},
+      size: const Size(1280, 800),
+    );
+  });
+}

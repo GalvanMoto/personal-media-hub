@@ -172,11 +172,11 @@ final appPreferencesProvider =
     AsyncNotifierProvider<AppPreferencesNotifier, AppPreferences>(AppPreferencesNotifier.new);
 
 final activeThemePresetProvider = Provider<AppThemePreset>((ref) {
-  return ref.watch(appPreferencesProvider).asData?.value.themePreset ?? AppThemePreset.amoled;
+  return ref.watch(appPreferencesProvider).asData?.value.themePreset ?? AppThemePreset.system;
 });
 
 final activeAccentColorProvider = Provider<AppAccentColor>((ref) {
-  return ref.watch(appPreferencesProvider).asData?.value.accentColor ?? AppAccentColor.indigo;
+  return ref.watch(appPreferencesProvider).asData?.value.accentColor ?? AppAccentColor.phone;
 });
 
 final animationsEnabledProvider = Provider<bool>((ref) {
@@ -187,7 +187,12 @@ final hapticsEnabledProvider = Provider<bool>((ref) {
   return ref.watch(appPreferencesProvider).asData?.value.hapticsEnabled ?? true;
 });
 
-/// Real Android Device Diagnostics snapshot.
+/// Wallpaper accent from Android; refreshed when the app returns to the front.
+final systemPaletteProvider = FutureProvider<SystemPalette?>((ref) {
+  return ref.watch(deviceDiagnosticsServiceProvider).fetchSystemPalette();
+});
+
+/// Device diagnostics, read fresh from Android.
 final deviceDiagnosticsProvider = FutureProvider<DeviceDiagnostics>((ref) {
   return ref.watch(deviceDiagnosticsServiceProvider).fetchDiagnostics();
 });
@@ -201,6 +206,14 @@ final connectivityStreamProvider = StreamProvider<Map<String, bool>>((ref) {
 final cloudConfigStatusProvider = FutureProvider<CloudConfigStatusDto>((ref) {
   return ref.watch(systemPlatformServiceProvider).getCloudConfigurationStatus();
 });
+
+extension PermissionEntryX on PermissionEntryDto {
+  /// One of the permissions that lets the library read media files.
+  bool get isMediaLibrary => category == 'Media' && key != 'media_location';
+
+  bool get allowsReading =>
+      status == PermissionStatusDto.granted || status == PermissionStatusDto.limitedAccess;
+}
 
 /// Real centralized permissions state refreshed automatically on resume & requests.
 class PermissionsController extends AsyncNotifier<List<PermissionEntryDto>> {
@@ -233,6 +246,25 @@ class PermissionsController extends AsyncNotifier<List<PermissionEntryDto>> {
     final result = await platform.requestPermission(key);
     await refresh();
     return result;
+  }
+
+  /// Asks for videos, music and photos one after another, skipping any already
+  /// allowed. Returns true when at least one kind of media can be read afterwards.
+  Future<bool> requestAllMedia() async {
+    final pending = (state.asData?.value ?? const <PermissionEntryDto>[])
+        .where(
+          (p) =>
+              p.isMediaLibrary && !p.allowsReading && p.canRequestInApp &&
+              p.status != PermissionStatusDto.notApplicable,
+        )
+        .map((p) => p.key)
+        .toList(growable: false);
+    for (final key in pending) {
+      // An earlier answer can cover this one too: photos and videos share a prompt.
+      if (byKey(key)?.allowsReading ?? false) continue;
+      await request(key);
+    }
+    return state.asData?.value.any((p) => p.isMediaLibrary && p.allowsReading) ?? false;
   }
 
   PermissionEntryDto? byKey(String key) {
@@ -526,8 +558,8 @@ final favoriteFilesProvider = StreamProvider<List<MediaFileRow>>((ref) {
   return ref.watch(mediaLibraryDaoProvider).watchFavoriteFiles();
 });
 
-final playlistsStreamProvider = StreamProvider<List<PlaylistRow>>((ref) {
-  return ref.watch(mediaLibraryDaoProvider).watchPlaylists();
+final playlistsStreamProvider = StreamProvider<List<PlaylistSummary>>((ref) {
+  return ref.watch(mediaLibraryDaoProvider).watchPlaylistSummaries();
 });
 
 final albumsStreamProvider = StreamProvider<List<IndexedAlbumGroup>>((ref) {
@@ -546,6 +578,48 @@ final foldersByTypeProvider =
     StreamProvider.family<List<MediaFolderRow>, MediaType?>((ref, type) {
   return ref.watch(mediaLibraryDaoProvider).watchFolders(type: type);
 });
+
+/// Newest visible item in a folder, used as its cover.
+final folderCoverProvider = StreamProvider.autoDispose
+    .family<IndexedMediaItem?, ({MediaType type, String folderId})>((ref, key) {
+  return ref
+      .watch(mediaLibraryDaoProvider)
+      .watchMediaPage(mediaType: key.type, folderId: key.folderId, limit: 1)
+      .map((items) => items.firstOrNull);
+});
+
+final isFavoriteProvider = StreamProvider.autoDispose.family<bool, String>((ref, fileId) {
+  return ref.watch(mediaLibraryDaoProvider).watchIsFavorite(fileId);
+});
+
+/// A folder or playlist that another screen (search, Browse) wants a tab to open.
+@immutable
+class LibraryTarget {
+  const LibraryTarget({required this.type, required this.name, this.folderId, this.playlistId});
+
+  final MediaType type;
+  final String name;
+  final String? folderId;
+  final String? playlistId;
+}
+
+class LibraryTargetNotifier extends Notifier<LibraryTarget?> {
+  @override
+  LibraryTarget? build() => null;
+
+  void open(LibraryTarget target) => state = target;
+
+  /// Hands the target to the tab showing [type], once.
+  LibraryTarget? take(MediaType type) {
+    final target = state;
+    if (target == null || target.type != type) return null;
+    state = null;
+    return target;
+  }
+}
+
+final libraryTargetProvider =
+    NotifierProvider<LibraryTargetNotifier, LibraryTarget?>(LibraryTargetNotifier.new);
 
 final safFoldersProvider = FutureProvider<List<SafFolderDto>>((ref) {
   return ref.watch(systemPlatformServiceProvider).getGrantedSafFolders();

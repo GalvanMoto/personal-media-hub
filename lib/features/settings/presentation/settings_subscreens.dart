@@ -12,227 +12,144 @@ import '../../../core/di/providers.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utilities/formatters.dart';
+import '../../../shared/media_actions.dart';
 import '../../../shared/models/app_preferences.dart';
-import '../../../shared/widgets/app_button.dart';
+import '../../../shared/widgets/action_sheets.dart';
 import '../../../shared/widgets/app_empty_state.dart';
+import '../../../shared/widgets/app_group.dart';
 import '../../../shared/widgets/app_loading.dart';
+import '../../../shared/widgets/app_page.dart';
+import '../../../shared/widgets/glass.dart';
 import '../../../shared/widgets/media_card.dart';
+import '../../../shared/widgets/media_feed.dart';
+import '../../../shared/widgets/media_hub_logo.dart';
+import '../../../shared/widgets/section_header.dart';
 import '../../../shared/widgets/storage_indicator.dart';
 
-// ---------------------------------------------------------------------------
-// Library & Indexing Settings
-// ---------------------------------------------------------------------------
-
+/// When and how the library is read, and which folders are part of it.
 class LibrarySettingsScreen extends ConsumerWidget {
   const LibrarySettingsScreen({super.key});
 
-  String _formatTimestamp(int? ms) {
-    if (ms == null) return 'Never scanned';
-    final dt = DateTime.fromMillisecondsSinceEpoch(ms);
-    final mm = dt.month.toString().padLeft(2, '0');
-    final dd = dt.day.toString().padLeft(2, '0');
-    final hh = dt.hour.toString().padLeft(2, '0');
-    final min = dt.minute.toString().padLeft(2, '0');
-    return '${dt.year}-$mm-$dd $hh:$min';
-  }
+  static String _qualityLabel(String quality) => quality == 'high' ? 'Sharper' : 'Standard';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final prefs = ref.watch(appPreferencesProvider).asData?.value ?? const AppPreferences();
-    final sync = ref.watch(mediaSyncProvider);
-    final foldersAsync = ref.watch(foldersByTypeProvider(null));
     final surfaces = context.surfaces;
-    final textTheme = Theme.of(context).textTheme;
+    final prefs = ref.watch(appPreferencesProvider).asData?.value ?? const AppPreferences();
+    final notifier = ref.read(appPreferencesProvider.notifier);
+    final sync = ref.watch(mediaSyncProvider);
+    final syncNotifier = ref.read(mediaSyncProvider.notifier);
+    final lastScanAt = prefs.lastScanAtMs;
+    final quality = prefs.thumbnailQuality == 'high' ? 'high' : 'balanced';
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Library & Indexing')),
-      body: ListView(
-        padding: AppSpacing.screenPadding,
-        children: [
-          MediaCard(
-            padding: AppSpacing.cardPadding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'MediaStore Synchronization',
-                  style: textTheme.titleSmall!.copyWith(color: surfaces.textPrimary),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  sync.isScanning
-                      ? 'Scanning ${sync.phaseLabel}: ${sync.scannedCount} / ${sync.totalCount}'
-                      : 'Last completed scan: ${_formatTimestamp(prefs.lastScanAtMs)}',
-                  style: textTheme.bodySmall,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  sync.observerActive
-                      ? 'Real-time ContentObserver active (debounced incremental updates).'
-                      : 'ContentObserver inactive.',
-                  style: textTheme.labelSmall!.copyWith(
-                    color: sync.observerActive ? surfaces.success : surfaces.textTertiary,
+    return AppPage(
+      title: 'Scanning and folders',
+      maxContentWidth: AppSpacing.readableWidth,
+      slivers: (context, layout) => [
+        layout.box(
+          AppGroup(
+            children: [
+              AppRow(
+                icon: sync.lastError != null && !sync.isScanning
+                    ? Icons.error_outline_rounded
+                    : Icons.sync_rounded,
+                iconColor: sync.lastError != null && !sync.isScanning
+                    ? surfaces.error
+                    : surfaces.accent,
+                title: sync.isScanning
+                    ? 'Scanning'
+                    : sync.lastError != null
+                        ? "The last scan didn't finish"
+                        : 'Scan for new and changed files',
+                subtitle: sync.isScanning
+                    ? '${sync.scannedCount} of ${sync.totalCount} files'
+                    : lastScanAt == null
+                        ? 'Not scanned yet'
+                        : 'Checked ${AppFormatters.formatWhen(
+                            DateTime.fromMillisecondsSinceEpoch(lastScanAt),
+                            DateTime.now(),
+                          )}',
+                trailing: TextButton(
+                  onPressed: () => unawaited(
+                    sync.isScanning ? syncNotifier.cancelScan() : syncNotifier.startFullScan(),
                   ),
+                  child: Text(sync.isScanning ? 'Stop' : 'Scan now'),
                 ),
-                if (sync.isScanning) ...[
-                  const SizedBox(height: AppSpacing.xs),
-                  LinearProgressIndicator(value: sync.progress),
-                ],
-                if (sync.lastError != null) ...[
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    sync.lastError!,
-                    style: textTheme.bodySmall!.copyWith(color: surfaces.error),
-                  ),
-                ],
-                const SizedBox(height: AppSpacing.sm),
-                Wrap(
-                  spacing: AppSpacing.xs,
-                  runSpacing: AppSpacing.xs,
-                  children: [
-                    if (sync.isScanning)
-                      AppButton(
-                        label: 'Cancel Scan',
-                        icon: Icons.stop_rounded,
-                        variant: AppButtonVariant.destructive,
-                        compact: true,
-                        onPressed: () =>
-                            unawaited(ref.read(mediaSyncProvider.notifier).cancelScan()),
-                      )
-                    else ...[
-                      AppButton(
-                        label: 'Incremental Sync',
-                        icon: Icons.sync_rounded,
-                        variant: AppButtonVariant.tonal,
-                        compact: true,
-                        onPressed: () => unawaited(
-                          ref.read(mediaSyncProvider.notifier).startIncrementalScan(),
+              ),
+              AppSwitchRow(
+                icon: Icons.bolt_rounded,
+                title: 'Scan when the app opens',
+                subtitle: 'Checks only what changed',
+                value: prefs.autoScanEnabled,
+                onChanged: (v) => unawaited(notifier.setAutoScanEnabled(v)),
+              ),
+              AppRow(
+                icon: Icons.image_outlined,
+                title: 'Thumbnail quality',
+                value: _qualityLabel(quality),
+                showChevron: true,
+                onTap: () async {
+                  final picked = await showChoiceSheet<String>(
+                    context,
+                    title: 'Thumbnail quality',
+                    options: const ['balanced', 'high'],
+                    labelBuilder: (q) =>
+                        q == 'high' ? 'Sharper, uses more space' : 'Standard',
+                    selected: quality,
+                  );
+                  if (picked != null) await notifier.setThumbnailQuality(picked);
+                },
+              ),
+            ],
+          ),
+          bottom: AppSpacing.md,
+        ),
+        ...ref.watch(foldersByTypeProvider(null)).when(
+              loading: () => [layout.box(const LoadingSkeleton(itemCount: 3))],
+              error: (_, _) => [
+                LoadErrorSliver(onRetry: () => ref.invalidate(foldersByTypeProvider(null))),
+              ],
+              data: (folders) => folders.isEmpty
+                  ? const <Widget>[]
+                  : [
+                      layout.box(const SectionHeader(title: 'Folders in your library')),
+                      layout.box(
+                        Text(
+                          'Turn a folder off to hide it everywhere in the app. '
+                          'Its files stay on your phone.',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        bottom: AppSpacing.xs,
+                      ),
+                      SliverPadding(
+                        padding: layout.padding,
+                        sliver: SliverList.builder(
+                          itemCount: folders.length,
+                          itemBuilder: (_, i) {
+                            final f = folders[i];
+                            return AppSwitchRow(
+                              title: f.displayName,
+                              subtitle: AppFormatters.count(f.itemCount, 'item'),
+                              icon: Icons.folder_rounded,
+                              iconColor: f.isExcluded ? null : surfaces.folder,
+                              value: !f.isExcluded,
+                              onChanged: (shown) => unawaited(
+                                ref
+                                    .read(mediaLibraryDaoProvider)
+                                    .setFolderExcluded(f.id, !shown),
+                              ),
+                            );
+                          },
                         ),
                       ),
-                      AppButton(
-                        label: 'Full Rescan',
-                        icon: Icons.refresh_rounded,
-                        variant: AppButtonVariant.outlined,
-                        compact: true,
-                        onPressed: () =>
-                            unawaited(ref.read(mediaSyncProvider.notifier).startFullScan()),
-                      ),
                     ],
-                  ],
-                ),
-              ],
             ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          MediaCard(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
-            child: Column(
-              children: [
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Auto-index on launch'),
-                  subtitle: const Text('Runs incremental MediaStore scan when permission is granted'),
-                  value: prefs.autoScanEnabled,
-                  onChanged: (v) => unawaited(
-                    ref.read(appPreferencesProvider.notifier).setAutoScanEnabled(v),
-                  ),
-                ),
-                const Divider(),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Thumbnail Quality'),
-                  subtitle: const Text('Stored locally under app cache directory'),
-                  trailing: DropdownButton<String>(
-                    value: prefs.thumbnailQuality == 'high' ? 'high' : 'balanced',
-                    underline: const SizedBox.shrink(),
-                    items: const [
-                      DropdownMenuItem(value: 'balanced', child: Text('Balanced (320 px)')),
-                      DropdownMenuItem(value: 'high', child: Text('High (512 px)')),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) {
-                        unawaited(
-                          ref.read(appPreferencesProvider.notifier).setThumbnailQuality(value),
-                        );
-                      }
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            'Indexed Folders (Include / Exclude)',
-            style: textTheme.titleSmall!.copyWith(color: surfaces.textPrimary),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          foldersAsync.when(
-            loading: () => const LoadingSkeleton(itemCount: 3),
-            error: (e, _) => Text('Error: $e'),
-            data: (folders) {
-              if (folders.isEmpty) {
-                return const MediaCard(
-                  padding: AppSpacing.cardPaddingCompact,
-                  child: Text('No MediaStore folders indexed yet.'),
-                );
-              }
-              return Column(
-                children: folders.map((f) {
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: MediaCard(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.sm,
-                        vertical: AppSpacing.xs,
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(Icons.folder_outlined, color: surfaces.textSecondary),
-                          const SizedBox(width: AppSpacing.sm),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  f.displayName,
-                                  style: textTheme.titleSmall!.copyWith(color: surfaces.textPrimary),
-                                ),
-                                Text(
-                                  '${f.itemCount} items · ${f.relativePath ?? f.uri}',
-                                  style: textTheme.bodySmall,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
-                            ),
-                          ),
-                          Switch(
-                            value: !f.isExcluded,
-                            onChanged: (included) => unawaited(
-                              ref
-                                  .read(mediaLibraryDaoProvider)
-                                  .setFolderExcluded(f.id, !included),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                }).toList(growable: false),
-              );
-            },
-          ),
-        ],
-      ),
+      ],
     );
   }
 }
 
-// ---------------------------------------------------------------------------
-// Potential Duplicates Screen
-// ---------------------------------------------------------------------------
-
+/// Files that share a name and size, with a way to look at and remove the extra copies.
 class DuplicatesScreen extends ConsumerStatefulWidget {
   const DuplicatesScreen({super.key});
 
@@ -241,215 +158,200 @@ class DuplicatesScreen extends ConsumerStatefulWidget {
 }
 
 class _DuplicatesScreenState extends ConsumerState<DuplicatesScreen> {
-  Future<List<DuplicateFileGroup>>? _future;
+  late Future<List<DuplicateFileGroup>> _groups = _find();
 
-  @override
-  void initState() {
-    super.initState();
-    _reload();
-  }
+  Future<List<DuplicateFileGroup>> _find() =>
+      ref.read(mediaLibraryDaoProvider).findPotentialDuplicates();
 
-  void _reload() {
-    setState(() {
-      _future = ref.read(mediaLibraryDaoProvider).findPotentialDuplicates();
-    });
+  void _reload() => setState(() {
+        _groups = _find();
+      });
+
+  Future<void> _showCopies(DuplicateFileGroup group) async {
+    final copies = await ref.read(mediaLibraryDaoProvider).filesInDuplicateGroup(group);
+    if (!mounted) return;
+    final picked = await showAppSheet<(String, bool)>(
+      context,
+      title: group.displayName,
+      subtitle: 'Open each copy to compare before you delete one.',
+      children: (context) => [
+        for (final c in copies)
+          AppRow(
+            leading: SizedBox.square(
+              dimension: 48,
+              child: MediaThumb(
+                contentUri: c.file.contentUri,
+                type: c.file.mediaType,
+                borderRadius: AppSpacing.borderRadiusSm,
+                iconSize: 22,
+              ),
+            ),
+            title: c.folder,
+            subtitle: 'Added ${AppFormatters.formatWhen(
+              DateTime.fromMillisecondsSinceEpoch(c.file.dateAddedMs),
+              DateTime.now(),
+            )}',
+            padding: const EdgeInsets.fromLTRB(AppSpacing.lg, 8, AppSpacing.xs, 8),
+            trailing: IconButton(
+              tooltip: 'Delete this copy',
+              color: context.surfaces.error,
+              icon: const Icon(Icons.delete_outline_rounded),
+              onPressed: () => Navigator.of(context).pop((c.file.id, true)),
+            ),
+            onTap: () => Navigator.of(context).pop((c.file.id, false)),
+          ),
+      ],
+    );
+    if (picked == null || !mounted) return;
+    final (id, delete) = picked;
+    final file = copies.firstWhere((c) => c.file.id == id).file;
+    if (!delete) {
+      await openMedia(context, ref, contentUri: file.contentUri, mimeType: file.mimeType);
+      return;
+    }
+    final deleted = await deleteMedia(
+      context,
+      ref,
+      uris: [file.contentUri],
+      singular: 'copy',
+      plural: 'copies',
+    );
+    if (deleted && mounted) _reload();
   }
 
   @override
   Widget build(BuildContext context) {
-    final surfaces = context.surfaces;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Potential Duplicates'),
-        actions: [
-          IconButton(
-            tooltip: 'Rescan duplicates',
-            icon: const Icon(Icons.refresh_rounded),
-            onPressed: _reload,
-          ),
-        ],
-      ),
-      body: FutureBuilder<List<DuplicateFileGroup>>(
-        future: _future,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const LoadingSkeleton(itemCount: 5);
-          }
-          if (snapshot.hasError) {
-            return AppEmptyState(
-              icon: Icons.error_outline_rounded,
-              title: 'Query Failed',
-              description: '${snapshot.error}',
-            );
-          }
-          final groups = snapshot.data ?? const <DuplicateFileGroup>[];
-          if (groups.isEmpty) {
-            return const AppEmptyState(
-              icon: Icons.check_circle_outline_rounded,
-              title: 'No Duplicates Detected',
-              description:
-                  'No indexed files currently share the exact same display name and byte size.',
-            );
-          }
-          return ListView.separated(
-            padding: AppSpacing.screenPadding,
-            itemCount: groups.length,
-            separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.xs),
-            itemBuilder: (_, i) {
-              final g = groups[i];
-              return MediaCard(
-                padding: AppSpacing.cardPaddingCompact,
-                child: Row(
-                  children: [
-                    Icon(Icons.file_copy_outlined, color: surfaces.warning),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            g.displayName,
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleSmall!
-                                .copyWith(color: surfaces.textPrimary),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          Text(
-                            '${g.count} copies · ${AppFormatters.formatBytes(g.sizeBytes)} each',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+    return AppPage(
+      title: 'Find duplicates',
+      maxContentWidth: AppSpacing.readableWidth,
+      actions: [
+        RoundIconButton(
+          icon: Icons.refresh_rounded,
+          tooltip: 'Check again',
+          onPressed: _reload,
+        ),
+      ],
+      slivers: (context, layout) => [
+        FutureBuilder<List<DuplicateFileGroup>>(
+          future: _groups,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) return LoadErrorSliver(onRetry: _reload);
+            final groups = snapshot.data;
+            if (groups == null) return layout.box(const LoadingSkeleton());
+            if (groups.isEmpty) {
+              return PageMessage(
+                child: AppEmptyState(
+                  icon: Icons.check_rounded,
+                  accentColor: context.surfaces.success,
+                  title: 'No duplicates found',
+                  description: 'No two files in your library share the same name and size.',
                 ),
               );
-            },
-          );
-        },
-      ),
+            }
+            return AdaptiveRows(
+              layout: layout,
+              itemCount: groups.length,
+              itemBuilder: (context, i) {
+                final g = groups[i];
+                return AppRow(
+                  rounded: true,
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs, vertical: 8),
+                  icon: Icons.copy_all_rounded,
+                  iconColor: context.surfaces.music,
+                  title: g.displayName,
+                  subtitle: '${g.count} copies, ${AppFormatters.formatBytes(g.sizeBytes)} each',
+                  subtitleLines: 1,
+                  showChevron: true,
+                  onTap: () => unawaited(_showCopies(g)),
+                );
+              },
+            );
+          },
+        ),
+      ],
     );
   }
 }
 
-// ---------------------------------------------------------------------------
-// Cloud & Casting Status (Honest BuildConfig Check — zero fake connections)
-// ---------------------------------------------------------------------------
-
+/// Which outside services this build can reach. Reports only what is really there.
 class CloudSettingsScreen extends ConsumerWidget {
   const CloudSettingsScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final statusAsync = ref.watch(cloudConfigStatusProvider);
-    final connectivity = ref.watch(connectivityStreamProvider).asData?.value;
     final surfaces = context.surfaces;
-    final textTheme = Theme.of(context).textTheme;
+    final network = ref.watch(connectivityStreamProvider).asData?.value;
+    final online = network?['connected'] ?? false;
+    final wifi = network?['wifi'] ?? false;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Cloud & Casting Status')),
-      body: ListView(
-        padding: AppSpacing.screenPadding,
-        children: [
-          statusAsync.when(
-            loading: () => const LoadingSkeleton(itemCount: 3),
-            error: (err, _) => AppEmptyState(
-              icon: Icons.error_outline_rounded,
-              title: 'Unable to Check Configuration',
-              description: '$err',
-            ),
-            data: (status) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                MediaCard(
-                  padding: AppSpacing.cardPadding,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+    return AppPage(
+      title: 'Cloud and casting',
+      maxContentWidth: AppSpacing.readableWidth,
+      slivers: (context, layout) => [
+        ...ref.watch(cloudConfigStatusProvider).when(
+              loading: () => [layout.box(const LoadingSkeleton(itemCount: 3))],
+              error: (_, _) => [
+                LoadErrorSliver(onRetry: () => ref.invalidate(cloudConfigStatusProvider)),
+              ],
+              data: (status) => [
+                layout.box(
+                  AppGroup(
+                    footer: 'These are not finished yet. Nothing leaves your phone.',
                     children: [
-                      RealStatusTile(
+                      AppRow(
                         icon: Icons.add_to_drive_rounded,
                         title: 'Google Drive',
-                        subtitle: status.googleOAuthConfigured
-                            ? 'OAuth client ID present — account linking scheduled next'
-                            : 'Not configured (GOOGLE_OAUTH_CLIENT_ID missing)',
-                        statusLabel: status.googleOAuthConfigured ? 'Configured' : 'Missing config',
-                        isActive: false,
+                        value: status.googleOAuthConfigured ? 'Not linked' : 'Not set up',
                       ),
-                      const Divider(),
-                      RealStatusTile(
+                      AppRow(
                         icon: Icons.smart_display_outlined,
-                        title: 'YouTube Uploads',
-                        subtitle: 'Default privacy enforced: ${AppConstants.defaultYouTubePrivacy.toUpperCase()}',
-                        statusLabel: status.googleOAuthConfigured ? 'Configured' : 'Missing config',
-                        isActive: false,
+                        title: 'YouTube uploads',
+                        value: status.googleOAuthConfigured ? 'Not linked' : 'Not set up',
                       ),
-                      const Divider(),
-                      RealStatusTile(
+                      AppRow(
                         icon: Icons.cast_rounded,
-                        title: 'Google Cast / DLNA',
-                        subtitle: status.castSdkIntegrated
-                            ? 'Cast SDK integrated'
-                            : 'Not integrated in this build',
-                        statusLabel: status.castSdkIntegrated ? 'Ready' : 'Unavailable',
-                        isActive: status.castSdkIntegrated,
+                        title: 'Cast to a TV',
+                        value: status.castSdkIntegrated ? 'Ready' : 'Not available',
                       ),
-                      const Divider(),
-                      RealStatusTile(
-                        icon: (connectivity?['wifi'] ?? false)
-                            ? Icons.wifi_rounded
-                            : Icons.signal_cellular_alt_rounded,
-                        title: 'Live Network State',
-                        subtitle: (connectivity?['connected'] ?? false)
-                            ? ((connectivity?['wifi'] ?? false) ? 'Wi-Fi connected' : 'Mobile data connected')
-                            : 'Offline',
-                        statusLabel: (connectivity?['connected'] ?? false) ? 'Online' : 'Offline',
-                        isActive: connectivity?['connected'] ?? false,
+                      AppRow(
+                        icon: wifi ? Icons.wifi_rounded : Icons.signal_cellular_alt_rounded,
+                        iconColor: online ? surfaces.success : null,
+                        title: 'Internet',
+                        value: online ? (wifi ? 'Wi-Fi' : 'Mobile data') : 'Offline',
                       ),
                     ],
                   ),
+                  bottom: AppSpacing.md,
                 ),
-                const SizedBox(height: AppSpacing.md),
-                MediaCard(
-                  padding: AppSpacing.cardPadding,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                layout.box(
+                  AppGroup(
+                    title: 'Setup details',
                     children: [
-                      Row(
-                        children: [
-                          Icon(Icons.info_outline_rounded, size: 18, color: surfaces.info),
-                          const SizedBox(width: AppSpacing.xs),
-                          Text(
-                            'Configuration Details',
-                            style: textTheme.titleSmall!.copyWith(color: surfaces.textPrimary),
-                          ),
-                        ],
+                      Padding(
+                        padding: AppSpacing.cardPadding,
+                        child: Text(
+                          status.message,
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
                       ),
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(status.message, style: textTheme.bodySmall),
                     ],
                   ),
                 ),
               ],
             ),
-          ),
-        ],
-      ),
+      ],
     );
   }
 }
 
-// ---------------------------------------------------------------------------
-// Storage & Cache Screen (Separates Device / Indexed / DB / Thumb / Temp)
-// ---------------------------------------------------------------------------
-
 class _AppStorageFiles {
   const _AppStorageFiles({required this.dbBytes, required this.tempBytes});
+
   final int dbBytes;
   final int tempBytes;
 }
 
+/// Where the phone's space goes, and what this app itself takes up.
 class StorageSettingsScreen extends ConsumerStatefulWidget {
   const StorageSettingsScreen({super.key});
 
@@ -458,20 +360,15 @@ class StorageSettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _StorageSettingsScreenState extends ConsumerState<StorageSettingsScreen> {
-  Future<_AppStorageFiles>? _appFilesFuture;
+  late Future<_AppStorageFiles> _appFiles = _measureAppFiles();
   bool _clearing = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _refresh();
-  }
-
   void _refresh() {
-    ref.invalidate(thumbnailCacheSizeProvider);
-    ref.invalidate(deviceDiagnosticsProvider);
+    ref
+      ..invalidate(thumbnailCacheSizeProvider)
+      ..invalidate(deviceDiagnosticsProvider);
     setState(() {
-      _appFilesFuture = _measureAppFiles();
+      _appFiles = _measureAppFiles();
     });
   }
 
@@ -515,20 +412,12 @@ class _StorageSettingsScreenState extends ConsumerState<StorageSettingsScreen> {
     return _AppStorageFiles(dbBytes: dbBytes, tempBytes: tempBytes);
   }
 
-  Future<void> _clearThumbnails() async {
+  /// Frees everything the app can make again: thumbnails, previews and leftovers.
+  Future<void> _clearCache() async {
     setState(() => _clearing = true);
+    var message = 'Cache cleared';
     try {
       await ref.read(systemPlatformServiceProvider).clearThumbnailCache();
-      _showSnack('Thumbnail & preview cache cleared.');
-    } finally {
-      if (mounted) setState(() => _clearing = false);
-      _refresh();
-    }
-  }
-
-  Future<void> _clearTempFiles() async {
-    setState(() => _clearing = true);
-    try {
       final tmpDir = await getTemporaryDirectory();
       if (tmpDir.existsSync()) {
         for (final entity in tmpDir.listSync(followLinks: false)) {
@@ -537,564 +426,287 @@ class _StorageSettingsScreenState extends ConsumerState<StorageSettingsScreen> {
           try {
             entity.deleteSync(recursive: true);
           } catch (_) {
-            // Skip files held open by Android runtime.
+            // Android is still using this one.
           }
         }
       }
-      _showSnack('Temporary files cleared.');
-    } finally {
-      if (mounted) setState(() => _clearing = false);
-      _refresh();
+      // Pages still open would otherwise point at the deleted thumbnails.
+      ref.invalidate(thumbnailPathProvider);
+    } catch (_) {
+      message = "Couldn't clear all of the cache.";
     }
-  }
-
-  void _showSnack(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(msg)));
+    setState(() => _clearing = false);
+    showMessage(context, message);
+    _refresh();
   }
 
   @override
   Widget build(BuildContext context) {
-    final diagnostics = ref.watch(deviceDiagnosticsProvider);
+    final surfaces = context.surfaces;
     final totals =
         ref.watch(indexedStorageTotalsProvider).asData?.value ?? IndexedStorageTotals.empty;
-    final thumbBytesAsync = ref.watch(thumbnailCacheSizeProvider);
-    final surfaces = context.surfaces;
-    final textTheme = Theme.of(context).textTheme;
+    final thumbnails = ref.watch(thumbnailCacheSizeProvider).asData?.value;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Storage & Cache'),
-        actions: [
-          IconButton(
-            tooltip: 'Refresh storage metrics',
-            icon: const Icon(Icons.refresh_rounded),
-            onPressed: _refresh,
-          ),
-        ],
-      ),
-      body: ListView(
-        padding: AppSpacing.screenPadding,
-        children: [
+    return AppPage(
+      title: 'Storage',
+      maxContentWidth: AppSpacing.readableWidth,
+      slivers: (context, layout) => [
+        layout.box(
           MediaCard(
             padding: AppSpacing.cardPadding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Device Storage (Android StatFs)',
-                  style: textTheme.titleSmall!.copyWith(color: surfaces.textPrimary),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                diagnostics.when(
+            child: ref.watch(deviceDiagnosticsProvider).when(
+                  loading: () => const AppSkeletonBox(height: 72),
+                  error: (_, _) => const StorageIndicator(totalBytes: 0, availableBytes: 0),
                   data: (d) => StorageIndicator(
                     totalBytes: d.storageTotalBytes,
                     availableBytes: d.storageAvailableBytes,
-                    isAvailable: d.storageTotalBytes > 0,
-                  ),
-                  loading: () => const AppSkeletonBox(height: 54),
-                  error: (_, _) => const StorageIndicator(
-                    totalBytes: 0,
-                    availableBytes: 0,
-                    isAvailable: false,
+                    shares: [
+                      StorageShare('Videos', totals.videoBytes, surfaces.video),
+                      StorageShare('Music', totals.audioBytes, surfaces.music),
+                      StorageShare('Photos', totals.imageBytes, surfaces.photo),
+                    ],
                   ),
                 ),
-              ],
-            ),
           ),
-          const SizedBox(height: AppSpacing.md),
-          MediaCard(
-            padding: AppSpacing.cardPadding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Indexed Media Library (MediaStore SUM)',
-                  style: textTheme.titleSmall!.copyWith(color: surfaces.textPrimary),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                _MetricRow('Videos (${totals.videoCount})', AppFormatters.formatBytes(totals.videoBytes)),
-                _MetricRow('Audio (${totals.audioCount})', AppFormatters.formatBytes(totals.audioBytes)),
-                _MetricRow('Photos (${totals.imageCount})', AppFormatters.formatBytes(totals.imageBytes)),
-                const Divider(),
-                _MetricRow(
-                  'Total Indexed',
-                  AppFormatters.formatBytes(totals.totalBytes),
-                  emphasize: true,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
+          bottom: AppSpacing.md,
+        ),
+        layout.box(
           FutureBuilder<_AppStorageFiles>(
-            future: _appFilesFuture,
+            future: _appFiles,
             builder: (context, snapshot) {
-              final appFiles = snapshot.data;
-              return MediaCard(
-                padding: AppSpacing.cardPadding,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'App Storage & Caches',
-                      style: textTheme.titleSmall!.copyWith(color: surfaces.textPrimary),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    _MetricRow(
-                      'SQLite Database',
-                      appFiles != null ? AppFormatters.formatBytes(appFiles.dbBytes) : 'Measuring…',
-                    ),
-                    _MetricRow(
-                      'Thumbnail & Preview Cache',
-                      thumbBytesAsync.when(
-                        data: AppFormatters.formatBytes,
-                        loading: () => 'Measuring…',
-                        error: (_, _) => 'Unavailable',
-                      ),
-                    ),
-                    _MetricRow(
-                      'Other Temporary Files',
-                      appFiles != null ? AppFormatters.formatBytes(appFiles.tempBytes) : 'Measuring…',
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Wrap(
-                      spacing: AppSpacing.xs,
-                      runSpacing: AppSpacing.xs,
-                      children: [
-                        AppButton(
-                          label: 'Clear Thumbnail Cache',
-                          icon: Icons.cleaning_services_outlined,
-                          variant: AppButtonVariant.tonal,
-                          compact: true,
-                          onPressed: _clearing ? null : () => unawaited(_clearThumbnails()),
-                        ),
-                        AppButton(
-                          label: 'Clear Temp Files',
-                          icon: Icons.delete_sweep_outlined,
-                          variant: AppButtonVariant.outlined,
-                          compact: true,
-                          onPressed: _clearing ? null : () => unawaited(_clearTempFiles()),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+              final files = snapshot.data;
+              final cache =
+                  files == null || thumbnails == null ? null : thumbnails + files.tempBytes;
+              return AppGroup(
+                title: 'Used by this app',
+                footer: 'Clearing the cache never touches your media. Thumbnails are made '
+                    'again as you scroll.',
+                children: [
+                  AppRow(
+                    title: 'Library index',
+                    value: files == null ? 'Measuring' : AppFormatters.formatBytes(files.dbBytes),
+                  ),
+                  AppRow(
+                    title: 'Cache',
+                    value: cache == null ? 'Measuring' : AppFormatters.formatBytes(cache),
+                  ),
+                  AppRow(
+                    title: 'Clear cache',
+                    titleColor: _clearing ? surfaces.textDisabled : surfaces.accent,
+                    onTap: _clearing ? null : () => unawaited(_clearCache()),
+                  ),
+                ],
               );
             },
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
-// ---------------------------------------------------------------------------
-// ColorOS / OPPO / Realme Background Guidance Screen
-// ---------------------------------------------------------------------------
-
+/// How to stop the phone from pausing long scans.
 class ColorOsGuidanceScreen extends ConsumerWidget {
   const ColorOsGuidanceScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final diagAsync = ref.watch(deviceDiagnosticsProvider);
     final surfaces = context.surfaces;
-    final textTheme = Theme.of(context).textTheme;
-
-    return Scaffold(
-      appBar: AppBar(title: const Text('ColorOS / Battery Guide')),
-      body: diagAsync.when(
-        loading: () => const LoadingSkeleton(itemCount: 4),
-        error: (err, _) => AppEmptyState(
-          icon: Icons.error_outline_rounded,
-          title: 'Diagnostics Unavailable',
-          description: '$err',
-        ),
-        data: (d) => ListView(
-          padding: AppSpacing.screenPadding,
-          children: [
-            MediaCard(
-              padding: AppSpacing.cardPadding,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Detected Device Status',
-                    style: textTheme.titleSmall!.copyWith(color: surfaces.textPrimary),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  _MetricRow('Manufacturer / Model', '${d.manufacturer} ${d.model}'),
-                  _MetricRow('Android / API', 'Android ${d.androidVersion} (API ${d.apiLevel})'),
-                  _MetricRow('ColorOS / Oplus Family', d.isOplusFamily ? 'Yes' : 'No'),
-                  if (d.colorOsVersion != null)
-                    _MetricRow('ColorOS Version', d.colorOsVersion!),
-                  _MetricRow(
-                    'Battery Optimization',
-                    d.isIgnoringBatteryOptimizations ? 'Unrestricted' : 'Optimized',
-                  ),
-                  _MetricRow(
-                    'Notifications Enabled',
-                    d.notificationsEnabled ? 'Yes' : 'No',
-                  ),
-                ],
+    final platform = ref.read(systemPlatformServiceProvider);
+    return AppPage(
+      title: 'Battery and background use',
+      maxContentWidth: AppSpacing.readableWidth,
+      slivers: (context, layout) => ref.watch(deviceDiagnosticsProvider).when(
+            loading: () => [layout.box(const LoadingSkeleton(itemCount: 4))],
+            error: (_, _) => [
+              LoadErrorSliver(onRetry: () => ref.invalidate(deviceDiagnosticsProvider)),
+            ],
+            data: (d) => [
+              layout.box(
+                AppGroup(
+                  children: [
+                    AppRow(
+                      icon: Icons.battery_charging_full_rounded,
+                      iconColor: d.isIgnoringBatteryOptimizations
+                          ? surfaces.success
+                          : surfaces.warning,
+                      title: d.isIgnoringBatteryOptimizations
+                          ? 'Can run in the background'
+                          : 'Battery saving is on for this app',
+                      subtitle: d.isIgnoringBatteryOptimizations
+                          ? 'Long scans keep going when you leave the app.'
+                          : 'Fine for everyday use. A very long scan may pause when you leave '
+                              'the app.',
+                      subtitleLines: 3,
+                    ),
+                    AppRow(
+                      icon: Icons.notifications_none_rounded,
+                      iconColor: d.notificationsEnabled ? surfaces.success : surfaces.warning,
+                      title: d.notificationsEnabled ? 'Notifications are on' : 'Notifications are off',
+                      subtitle: 'Used to show scan progress.',
+                    ),
+                  ],
+                ),
+                bottom: AppSpacing.md,
               ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            MediaCard(
-              padding: AppSpacing.cardPadding,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Optional Manufacturer Settings',
-                    style: textTheme.titleSmall!.copyWith(color: surfaces.textPrimary),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    'This app never attempts to bypass Android or ColorOS restrictions. '
-                    'If large scans or future background audio/uploads pause on OPPO, Realme, or OnePlus phones, '
-                    'you can review these optional settings yourself:',
-                    style: textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  const _BulletStep('1. Settings → Battery → App battery management → Personal Media Hub → Allow background activity.'),
-                  const _BulletStep('2. Lock the app in Recents only when running very large cloud uploads later.'),
-                  const _BulletStep('3. Keep App Notifications enabled so Android foreground tasks can show progress.'),
-                  const SizedBox(height: AppSpacing.sm),
-                  Wrap(
-                    spacing: AppSpacing.xs,
-                    runSpacing: AppSpacing.xs,
-                    children: [
-                      AppButton(
-                        label: 'Battery Settings',
-                        icon: Icons.battery_saver_rounded,
-                        variant: AppButtonVariant.tonal,
-                        compact: true,
-                        onPressed: () => unawaited(
-                          ref.read(systemPlatformServiceProvider).openBatteryOptimizationSettings(),
-                        ),
-                      ),
-                      AppButton(
-                        label: 'App Info',
-                        icon: Icons.settings_outlined,
-                        variant: AppButtonVariant.outlined,
-                        compact: true,
-                        onPressed: () => unawaited(
-                          ref.read(systemPlatformServiceProvider).openAppSettings(),
-                        ),
-                      ),
-                      AppButton(
-                        label: 'Notifications',
-                        icon: Icons.notifications_outlined,
-                        variant: AppButtonVariant.outlined,
-                        compact: true,
-                        onPressed: () => unawaited(
-                          ref.read(systemPlatformServiceProvider).openNotificationSettings(),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+              layout.box(
+                AppGroup(
+                  title: d.isOplusFamily ? 'If scans pause on ColorOS' : 'If scans pause',
+                  children: [
+                    AppRow(
+                      title: 'Allow background activity',
+                      subtitle: d.isOplusFamily
+                          ? 'In battery settings, find this app and allow background activity.'
+                          : 'In battery settings, find this app and choose Unrestricted.',
+                      showChevron: true,
+                      onTap: () => unawaited(platform.openBatteryOptimizationSettings()),
+                    ),
+                    AppRow(
+                      title: 'Notification settings',
+                      showChevron: true,
+                      onTap: () => unawaited(platform.openNotificationSettings()),
+                    ),
+                    AppRow(
+                      title: 'App info',
+                      showChevron: true,
+                      onTap: () => unawaited(platform.openAppSettings()),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
-        ),
-      ),
+            ],
+          ),
     );
   }
 }
 
-// ---------------------------------------------------------------------------
-// Real Device Diagnostics Screen (Full-width cards)
-// ---------------------------------------------------------------------------
-
+/// What the phone reports about itself, for checking formats and support.
 class DeviceDiagnosticsScreen extends ConsumerWidget {
   const DeviceDiagnosticsScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final diagAsync = ref.watch(deviceDiagnosticsProvider);
-    final surfaces = context.surfaces;
-    final textTheme = Theme.of(context).textTheme;
+    Widget names(String title, List<String> values, String none) => AppGroup(
+          title: title,
+          children: values.isEmpty
+              ? [AppRow(title: none)]
+              : [for (final v in values) AppRow(title: v)],
+        );
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Device Diagnostics'),
-        actions: [
-          IconButton(
-            tooltip: 'Refresh diagnostics',
-            icon: const Icon(Icons.refresh_rounded),
-            onPressed: () => ref.invalidate(deviceDiagnosticsProvider),
+    return AppPage(
+      title: 'Device info',
+      actions: [
+        RoundIconButton(
+          icon: Icons.refresh_rounded,
+          tooltip: 'Refresh',
+          onPressed: () => ref.invalidate(deviceDiagnosticsProvider),
+        ),
+      ],
+      slivers: (context, layout) => ref.watch(deviceDiagnosticsProvider).when(
+            loading: () => [layout.box(const LoadingSkeleton())],
+            error: (_, _) => [
+              LoadErrorSliver(onRetry: () => ref.invalidate(deviceDiagnosticsProvider)),
+            ],
+            data: (d) => [
+              layout.box(
+                AdaptiveColumns(
+                  layout: layout,
+                  first: [
+                    AppGroup(
+                      title: 'Phone',
+                      children: [
+                        AppRow(title: 'Model', value: '${d.brand} ${d.model}'),
+                        AppRow(
+                          title: 'Android',
+                          value: '${d.androidVersion} (API ${d.apiLevel})',
+                        ),
+                        if (d.colorOsVersion case final String v)
+                          AppRow(title: 'ColorOS', value: v),
+                        AppRow(title: 'Security update', value: d.securityPatch),
+                        AppRow(title: 'Processor type', value: d.supportedAbis.join(', ')),
+                      ],
+                    ),
+                    AppGroup(
+                      title: 'Screen',
+                      children: [
+                        AppRow(
+                          title: 'Resolution',
+                          value: '${d.displayWidthPx} × ${d.displayHeightPx}',
+                        ),
+                        AppRow(
+                          title: 'Refresh rate',
+                          value: '${d.refreshRateHz.toStringAsFixed(0)} Hz',
+                        ),
+                        AppRow(
+                          title: 'HDR',
+                          value: d.supportedHdrTypes.isEmpty
+                              ? 'None reported'
+                              : d.supportedHdrTypes.join(', '),
+                        ),
+                      ],
+                    ),
+                    names('Sound outputs', d.audioOutputs, 'None reported'),
+                  ],
+                  second: [
+                    names('Hardware video formats', d.hardwareVideoDecoders, 'None reported'),
+                    names('Hardware audio formats', d.hardwareAudioDecoders, 'None reported'),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
-      body: diagAsync.when(
-        loading: () => const LoadingSkeleton(itemCount: 5),
-        error: (err, _) => AppEmptyState(
-          icon: Icons.error_outline_rounded,
-          title: 'Diagnostics Unavailable',
-          description: '$err',
-          actionLabel: 'Retry',
-          onAction: () => ref.invalidate(deviceDiagnosticsProvider),
-        ),
-        data: (d) => ListView(
-          padding: AppSpacing.screenPadding,
-          children: [
-            _DiagCard(
-              title: 'Hardware & OS',
-              children: [
-                _MetricRow('Manufacturer', d.manufacturer),
-                _MetricRow('Brand / Model', '${d.brand} ${d.model}'),
-                _MetricRow('Device Codename', d.device),
-                _MetricRow('Android / API', 'Android ${d.androidVersion} (API ${d.apiLevel})'),
-                _MetricRow('Security Patch', d.securityPatch),
-                if (d.colorOsVersion != null) _MetricRow('ColorOS Version', d.colorOsVersion!),
-                _MetricRow('Oplus / ColorOS Family', d.isOplusFamily ? 'Yes' : 'No'),
-                _MetricRow('ABIs', d.supportedAbis.join(', ')),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            _DiagCard(
-              title: 'Runtime State',
-              children: [
-                _MetricRow(
-                  'Battery Optimization',
-                  d.isIgnoringBatteryOptimizations ? 'Unrestricted' : 'Optimized',
-                ),
-                _MetricRow('Notifications', d.notificationsEnabled ? 'Enabled' : 'Disabled'),
-                _MetricRow(
-                  'Network',
-                  d.isNetworkConnected ? (d.isWifiConnected ? 'Online (Wi-Fi)' : 'Online (Cellular)') : 'Offline',
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            _DiagCard(
-              title: 'Display & HDR',
-              children: [
-                _MetricRow('Resolution', '${d.displayWidthPx} × ${d.displayHeightPx} px'),
-                _MetricRow('Refresh Rate', '${d.refreshRateHz.toStringAsFixed(1)} Hz'),
-                _MetricRow(
-                  'HDR Capabilities',
-                  d.supportedHdrTypes.isEmpty ? 'SDR only / none reported' : d.supportedHdrTypes.join(', '),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            _DiagCard(
-              title: 'Storage (StatFs)',
-              children: [
-                StorageIndicator(
-                  totalBytes: d.storageTotalBytes,
-                  availableBytes: d.storageAvailableBytes,
-                  isAvailable: d.storageTotalBytes > 0,
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            _DiagCard(
-              title: 'Hardware Video Decoders (${d.hardwareVideoDecoders.length})',
-              children: d.hardwareVideoDecoders.isEmpty
-                  ? [Text('None reported as hardware-accelerated.', style: textTheme.bodySmall)]
-                  : d.hardwareVideoDecoders
-                      .map(
-                        (c) => Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 2),
-                          child: Text(
-                            c,
-                            style: textTheme.bodySmall!.copyWith(color: surfaces.textPrimary),
-                          ),
-                        ),
-                      )
-                      .toList(growable: false),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            _DiagCard(
-              title: 'Hardware Audio Decoders (${d.hardwareAudioDecoders.length})',
-              children: d.hardwareAudioDecoders.isEmpty
-                  ? [
-                      Text(
-                        '0 codecs flagged hardware-accelerated via MediaCodecList.',
-                        style: textTheme.bodySmall,
-                      ),
-                    ]
-                  : d.hardwareAudioDecoders
-                      .map(
-                        (c) => Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 2),
-                          child: Text(
-                            c,
-                            style: textTheme.bodySmall!.copyWith(color: surfaces.textPrimary),
-                          ),
-                        ),
-                      )
-                      .toList(growable: false),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            _DiagCard(
-              title: 'Audio Outputs (${d.audioOutputs.length})',
-              children: d.audioOutputs.isEmpty
-                  ? [Text('No active audio output devices reported.', style: textTheme.bodySmall)]
-                  : d.audioOutputs
-                      .map(
-                        (o) => Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 2),
-                          child: Text(
-                            o,
-                            style: textTheme.bodySmall!.copyWith(color: surfaces.textPrimary),
-                          ),
-                        ),
-                      )
-                      .toList(growable: false),
-            ),
-            const SizedBox(height: AppSpacing.xl),
-          ],
-        ),
-      ),
     );
   }
 }
 
-class _DiagCard extends StatelessWidget {
-  const _DiagCard({required this.title, required this.children});
-
-  final String title;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    return MediaCard(
-      padding: AppSpacing.cardPadding,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            title,
-            style: Theme.of(context)
-                .textTheme
-                .titleSmall!
-                .copyWith(color: context.surfaces.textPrimary),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          ...children,
-        ],
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// About Screen
-// ---------------------------------------------------------------------------
-
-class AboutSettingsScreen extends ConsumerWidget {
+class AboutSettingsScreen extends StatelessWidget {
   const AboutSettingsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final surfaces = context.surfaces;
-    return Scaffold(
-      appBar: AppBar(title: const Text('About')),
-      body: ListView(
-        padding: AppSpacing.screenPadding,
-        children: [
+    return AppPage(
+      title: 'About',
+      maxContentWidth: AppSpacing.readableWidth,
+      slivers: (context, layout) => [
+        layout.box(
           MediaCard(
-            padding: AppSpacing.cardPadding,
+            padding: const EdgeInsets.all(AppSpacing.lg),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  AppConstants.appName,
-                  style: textTheme.titleLarge!.copyWith(color: surfaces.textPrimary),
-                ),
-                const SizedBox(height: 2),
-                Text('Version ${AppConstants.appVersion} (Android only)', style: textTheme.bodySmall),
+                const MediaHubLogo(size: 56),
+                const SizedBox(height: AppSpacing.md),
+                Text(AppConstants.appName, style: textTheme.titleLarge),
+                Text('Version ${AppConstants.appVersion}', style: textTheme.bodySmall),
                 const SizedBox(height: AppSpacing.sm),
                 Text(
-                  'Local-first media management built with Flutter, Riverpod, GoRouter, Drift SQLite, '
-                  'and modular native Kotlin libraries. No analytics, no ads, no cloud transmission '
-                  'without explicit user configuration.',
+                  'Your videos, music and photos in one place. Everything stays on this phone: '
+                  'no ads, no tracking, no uploads.',
                   style: textTheme.bodyMedium,
                 ),
               ],
             ),
           ),
-          const SizedBox(height: AppSpacing.md),
-          MediaCard(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-            child: Column(
-              children: [
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-                  leading: Icon(Icons.description_outlined, color: surfaces.textSecondary),
-                  title: const Text('Open-Source Licenses'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => showLicensePage(
-                    context: context,
-                    applicationName: AppConstants.appName,
-                    applicationVersion: AppConstants.appVersion,
-                  ),
+          bottom: AppSpacing.md,
+        ),
+        layout.box(
+          AppGroup(
+            children: [
+              AppRow(
+                title: 'Open-source licenses',
+                showChevron: true,
+                onTap: () => showLicensePage(
+                  context: context,
+                  applicationName: AppConstants.appName,
+                  applicationVersion: AppConstants.appVersion,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MetricRow extends StatelessWidget {
-  const _MetricRow(this.label, this.value, {this.emphasize = false});
-  final String label;
-  final String value;
-  final bool emphasize;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final surfaces = context.surfaces;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: emphasize
-                  ? textTheme.titleSmall!.copyWith(color: surfaces.textPrimary)
-                  : textTheme.bodySmall,
-            ),
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: emphasize
-                  ? textTheme.titleSmall!.copyWith(color: surfaces.accent)
-                  : textTheme.bodyMedium!.copyWith(color: surfaces.textPrimary),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _BulletStep extends StatelessWidget {
-  const _BulletStep(this.text);
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Text(text, style: Theme.of(context).textTheme.bodySmall),
+        ),
+      ],
     );
   }
 }

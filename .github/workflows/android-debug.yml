@@ -73,7 +73,20 @@ jobs:
         run: flutter analyze --no-fatal-infos
 
       - name: Unit & widget tests
-        run: flutter test -r expanded --timeout 30s
+        run: flutter test -r expanded --timeout 60s
+
+      - name: Render screens for review
+        id: screens
+        continue-on-error: true
+        run: flutter test test_screenshots --update-goldens -r expanded --timeout 120s
+
+      - name: Upload rendered screens
+        if: steps.screens.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-b${{ github.run_number }}
+          path: test_screenshots/out
+          retention-days: 14
 
       - name: Kotlin unit tests
         working-directory: android

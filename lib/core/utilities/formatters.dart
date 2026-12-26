@@ -32,7 +32,7 @@ abstract final class AppFormatters {
     final diff = today.difference(target).inDays;
     if (diff == 0) return 'Today';
     if (diff == 1) return 'Yesterday';
-    if (diff < 7) return 'This Week';
+    if (diff < 7) return 'This week';
     const months = [
       'January',
       'February',
@@ -49,6 +49,25 @@ abstract final class AppFormatters {
     ];
     return '${months[date.month - 1]} ${date.year}';
   }
+
+  /// A past moment in words, such as "today at 14:05".
+  static String formatWhen(DateTime date, DateTime now) {
+    final time =
+        '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+    final days = DateTime(now.year, now.month, now.day)
+        .difference(DateTime(date.year, date.month, date.day))
+        .inDays;
+    if (days <= 0) return 'today at $time';
+    if (days == 1) return 'yesterday at $time';
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', //
+    ];
+    return '${date.day} ${months[date.month - 1]} ${date.year}';
+  }
+
+  /// "1 song", "12 songs".
+  static String count(int n, String singular, [String? plural]) =>
+      n == 1 ? '1 $singular' : '$n ${plural ?? '${singular}s'}';
 
   static String greetingForHour(int hour) {
     if (hour < 5) return 'Good evening';

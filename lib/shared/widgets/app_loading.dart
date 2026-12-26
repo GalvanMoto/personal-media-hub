@@ -69,66 +69,48 @@ class AppSkeletonBox extends StatelessWidget {
   }
 }
 
-/// Reusable skeleton presets for library loading states.
+/// Placeholder rows or tiles shown while a list loads.
 class LoadingSkeleton extends StatelessWidget {
-  const LoadingSkeleton({
-    this.itemCount = 4,
-    this.isGrid = false,
-    super.key,
-  });
+  const LoadingSkeleton({this.itemCount = 6, this.gridColumns, super.key});
 
   final int itemCount;
-  final bool isGrid;
+
+  /// Tiles in this many columns instead of rows.
+  final int? gridColumns;
 
   @override
   Widget build(BuildContext context) {
-    if (isGrid) {
+    final columns = gridColumns;
+    if (columns != null) {
       return GridView.builder(
         shrinkWrap: true,
+        primary: false,
         physics: const NeverScrollableScrollPhysics(),
-        padding: AppSpacing.horizontalPadding,
+        padding: EdgeInsets.zero,
         itemCount: itemCount,
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: columns,
           mainAxisSpacing: AppSpacing.sm,
           crossAxisSpacing: AppSpacing.sm,
-          childAspectRatio: 1.05,
+          childAspectRatio: 1.3,
         ),
-        itemBuilder: (_, _) => const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(child: AppSkeletonBox(height: double.infinity)),
-            SizedBox(height: AppSpacing.xs),
-            AppSkeletonBox(width: 120, height: 12),
-            SizedBox(height: 6),
-            AppSkeletonBox(width: 72, height: 10),
-          ],
-        ),
+        itemBuilder: (_, _) => const AppSkeletonBox(height: double.infinity),
       );
     }
-
-    return ListView.separated(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      padding: AppSpacing.horizontalPadding,
-      itemCount: itemCount,
-      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
-      itemBuilder: (_, _) => const Row(
-        children: [
-          AppSkeletonBox(width: 52, height: 52),
-          SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
+      children: [
+        for (var i = 0; i < itemCount; i++)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: AppSpacing.xs),
+            child: Row(
               children: [
-                AppSkeletonBox(width: 180, height: 13),
-                SizedBox(height: 8),
-                AppSkeletonBox(width: 110, height: 10),
+                AppSkeletonBox(width: 48, height: 48),
+                SizedBox(width: 14),
+                Expanded(child: AppSkeletonBox(height: 34)),
               ],
             ),
           ),
-        ],
-      ),
+      ],
     );
   }
 }

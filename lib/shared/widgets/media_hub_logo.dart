@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
 
-/// Original minimal geometric brand mark for Personal Media Hub.
+/// Brand mark for Personal Media Hub.
 class MediaHubLogo extends StatelessWidget {
   const MediaHubLogo({
     this.size = 32,
@@ -23,7 +23,6 @@ class MediaHubLogo extends StatelessWidget {
         decoration: BoxDecoration(
           color: surfaces.surfaceHigh,
           borderRadius: BorderRadius.circular(size * 0.28),
-          border: Border.all(color: surfaces.border),
         ),
         child: CustomPaint(
           painter: _LogoGlyphPainter(

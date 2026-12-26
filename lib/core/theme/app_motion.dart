@@ -1,23 +1,19 @@
 import 'package:flutter/widgets.dart';
 
-/// Shared animation timings tuned for smooth 60/120 Hz playback without waste.
-/// Respects both OS reduced-motion accessibility and the in-app Animations toggle.
+/// Shared timings. Controls answer a touch with a little elasticity; pages move
+/// without overshoot. Durations collapse to zero when animations are off, either
+/// in Android's accessibility settings or in this app.
 abstract final class AppMotion {
-  static const Duration fast = Duration(milliseconds: 140);
-  static const Duration medium = Duration(milliseconds: 220);
-  static const Duration slow = Duration(milliseconds: 320);
+  static const Duration fast = Duration(milliseconds: 160);
+  static const Duration medium = Duration(milliseconds: 300);
+  static const Duration slow = Duration(milliseconds: 420);
 
   static const Curve standard = Curves.easeOutCubic;
-  static const Curve emphasized = Curves.easeInOutCubicEmphasized;
 
-  static Duration effective(
-    BuildContext context,
-    Duration duration, {
-    bool animationsEnabled = true,
-  }) {
-    if (!animationsEnabled || MediaQuery.disableAnimationsOf(context)) {
-      return Duration.zero;
-    }
-    return duration;
-  }
+  /// Slight overshoot. Only for position and scale: overshooting a colour or an
+  /// opacity goes out of range.
+  static const Curve elastic = Cubic(0.3, 1.25, 0.5, 1);
+
+  static Duration effective(BuildContext context, Duration duration) =>
+      MediaQuery.disableAnimationsOf(context) ? Duration.zero : duration;
 }

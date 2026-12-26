@@ -7,7 +7,6 @@ import 'package:go_router/go_router.dart';
 
 import '../core/di/providers.dart';
 import '../core/theme/app_spacing.dart';
-import '../core/theme/app_theme.dart';
 import '../shared/widgets/app_bottom_navigation.dart';
 
 const List<AppNavItem> _primaryDestinations = [
@@ -18,8 +17,8 @@ const List<AppNavItem> _primaryDestinations = [
   AppNavItem(label: 'Browse', icon: Icons.folder_outlined, selectedIcon: Icons.folder_rounded),
 ];
 
-/// Responsive 5-destination shell preserving tab state, scroll positions,
-/// Android back navigation (non-Home tabs return to Home first), and optional haptic feedback.
+/// Holds the five tabs. Each keeps its place; Android back returns to Home first.
+/// Navigation floats at the bottom on phones and moves to the side on wide screens.
 class AppShell extends ConsumerWidget {
   const AppShell({
     required this.navigationShell,
@@ -41,48 +40,44 @@ class AppShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final width = MediaQuery.sizeOf(context).width;
-    final useRail = width >= AppSpacing.expandedWidthBreakpoint;
-    final surfaces = context.surfaces;
-    final animationsEnabled = ref.watch(animationsEnabledProvider);
+    final useSide = width >= AppSpacing.railBreakpoint;
     final isOnHome = navigationShell.currentIndex == 0;
 
     return PopScope<void>(
       canPop: isOnHome,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && !isOnHome) {
-          navigationShell.goBranch(0);
-        }
+        if (!didPop && !isOnHome) navigationShell.goBranch(0);
       },
-      child: useRail
+      child: useSide
           ? Scaffold(
               body: Row(
                 children: [
-                  NavigationRail(
-                    selectedIndex: navigationShell.currentIndex,
-                    onDestinationSelected: (i) => _onDestinationSelected(ref, i),
-                    labelType: NavigationRailLabelType.all,
-                    destinations: _primaryDestinations
-                        .map(
-                          (d) => NavigationRailDestination(
-                            icon: Icon(d.icon),
-                            selectedIcon: Icon(d.selectedIcon),
-                            label: Text(d.label),
-                          ),
-                        )
-                        .toList(growable: false),
+                  SafeArea(
+                    right: false,
+                    child: AppSideNavigation(
+                      items: _primaryDestinations,
+                      selectedIndex: navigationShell.currentIndex,
+                      onSelected: (i) => _onDestinationSelected(ref, i),
+                      extended: width >= AppSpacing.sidebarBreakpoint,
+                    ),
                   ),
-                  VerticalDivider(width: 1, color: surfaces.borderSubtle),
-                  Expanded(child: SafeArea(left: false, child: navigationShell)),
+                  Expanded(
+                    child: MediaQuery.removePadding(
+                      context: context,
+                      removeLeft: true,
+                      child: navigationShell,
+                    ),
+                  ),
                 ],
               ),
             )
           : Scaffold(
-              body: SafeArea(bottom: false, child: navigationShell),
+              extendBody: true,
+              body: navigationShell,
               bottomNavigationBar: AppBottomNavigation(
                 items: _primaryDestinations,
                 selectedIndex: navigationShell.currentIndex,
                 onSelected: (i) => _onDestinationSelected(ref, i),
-                animationsEnabled: animationsEnabled,
               ),
             ),
     );

@@ -4,8 +4,31 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:personal_media_hub/core/constants/app_constants.dart';
 import 'package:personal_media_hub/core/database/app_database.dart';
 import 'package:personal_media_hub/core/database/converters.dart';
+import 'package:personal_media_hub/core/database/daos/media_library_dao.dart';
 import 'package:personal_media_hub/core/theme/app_theme.dart';
 import 'package:personal_media_hub/shared/repositories/settings_repository.dart';
+
+Map<String, Object?> _song(
+  int id, {
+  required String genre,
+  required String? artist,
+  required String? album,
+  String folder = 'Music',
+}) =>
+    <String, Object?>{
+      'mediaType': 'audio',
+      'contentUri': 'content://media/external/audio/media/$id',
+      'displayName': 'song_$id.mp3',
+      'title': 'Song $id',
+      'mimeType': 'audio/mpeg',
+      'sizeBytes': 1000 + id,
+      'folderUri': 'mediastore://audio/$folder',
+      'folderName': folder,
+      'relativePath': '$folder/',
+      'genre': genre,
+      'artist': artist,
+      'album': album,
+    };
 
 void main() {
   late AppDatabase db;
@@ -28,10 +51,10 @@ void main() {
     expect(await db.foundationDao.checkSchemaVersion(), 2);
   });
 
-  test('settings repository defaults to AMOLED/indigo and persists live preferences', () async {
+  test('settings repository follows the phone by default and persists live preferences', () async {
     final repo = DriftSettingsRepository(db.foundationDao);
 
-    expect(await repo.getThemePreset(), AppThemePreset.amoled);
+    expect(await repo.getThemePreset(), AppThemePreset.system);
 
     await repo.setThemePreset(AppThemePreset.light);
     expect(await repo.getThemePreset(), AppThemePreset.light);
@@ -170,6 +193,97 @@ void main() {
     );
     final afterTotals = await dao.watchStorageTotals().first;
     expect(afterTotals.videoCount, 1);
+  });
+
+  group('library filters', () {
+    Future<void> seed() => db.mediaLibraryDao.upsertMediaBatch([
+          _song(1, genre: 'Jazz', artist: 'Ana', album: 'Blue'),
+          _song(2, genre: 'Jazz', artist: '  ', album: null, folder: 'WhatsApp'),
+          _song(3, genre: 'Rock', artist: 'Ana', album: 'Red'),
+        ]);
+
+    Future<List<String>> songs({
+      String? genre,
+      String? artist,
+      String? album,
+      String? playlistId,
+    }) async {
+      final items = await db.mediaLibraryDao
+          .watchMediaPage(
+            mediaType: MediaType.audio,
+            genre: genre,
+            artist: artist,
+            album: album,
+            playlistId: playlistId,
+            sortBy: 'title',
+            ascending: true,
+          )
+          .first;
+      return items.map((i) => i.file.title).toList();
+    }
+
+    test('genre, artist and album match exactly, including untagged songs', () async {
+      await seed();
+      expect(await songs(genre: 'Jazz'), ['Song 1', 'Song 2']);
+      expect(await songs(artist: 'Ana'), ['Song 1', 'Song 3']);
+      expect(await songs(album: 'Blue'), ['Song 1']);
+
+      final artists = await db.mediaLibraryDao.watchArtists().first;
+      expect(artists.map((a) => a.artistName), contains(MediaLibraryDao.unknownArtist));
+      expect(await songs(artist: MediaLibraryDao.unknownArtist), ['Song 2']);
+      expect(await songs(album: MediaLibraryDao.unknownAlbum), ['Song 2']);
+    });
+
+    test('playlists keep their order, skip repeats and lose removed songs', () async {
+      await seed();
+      final dao = db.mediaLibraryDao;
+      final all = await dao
+          .watchMediaPage(mediaType: MediaType.audio, sortBy: 'title', ascending: true)
+          .first;
+      final ids = all.map((i) => i.file.id).toList();
+      final playlist = await dao.createPlaylist(name: 'Drive', kind: 'audio');
+
+      expect(await dao.addToPlaylist(playlist, [ids[2], ids[0]]), 2);
+      expect(await dao.addToPlaylist(playlist, [ids[0], ids[1]]), 1);
+      expect(await songs(playlistId: playlist), ['Song 3', 'Song 1', 'Song 2']);
+
+      await dao.removeFromPlaylist(playlist, ids[0]);
+      expect(await songs(playlistId: playlist), ['Song 3', 'Song 2']);
+      expect(await dao.addToPlaylist(playlist, [ids[0]]), 1);
+      expect(await songs(playlistId: playlist), ['Song 3', 'Song 2', 'Song 1']);
+
+      await dao.renamePlaylist(playlist, 'Road');
+      final summary = (await dao.watchPlaylistSummaries().first).single;
+      expect((summary.name, summary.trackCount), ('Road', 3));
+      expect(await songs(playlistId: 'missing'), isEmpty);
+    });
+
+    test('a hidden folder disappears everywhere until it is shown again', () async {
+      await seed();
+      final dao = db.mediaLibraryDao;
+      final folders = await dao.watchFolders().first;
+      final hidden = folders.firstWhere((f) => f.displayName == 'WhatsApp');
+      final file = (await dao.searchMedia(query: 'Song 2')).single;
+      await dao.toggleFavorite(file.id);
+      final playlist = await dao.createPlaylist(name: 'Mix', kind: 'audio');
+      await dao.addToPlaylist(playlist, [file.id]);
+
+      await dao.setFolderExcluded(hidden.id, true);
+      expect(await songs(), ['Song 1', 'Song 3']);
+      expect(await songs(playlistId: playlist), isEmpty);
+      expect(await dao.searchMedia(query: 'Song 2'), isEmpty);
+      expect(await dao.searchFolders('WhatsApp'), isEmpty);
+      expect(await dao.watchFavoriteFiles().first, isEmpty);
+      expect((await dao.watchRecentlyAdded().first).length, 2);
+      expect((await dao.watchPlaylistSummaries().first).single.trackCount, 0);
+      expect((await dao.watchFolders(type: MediaType.audio).first).length, 1);
+      expect((await dao.watchFolders().first).length, 2);
+      final totals = await dao.watchStorageTotals().first;
+      expect((totals.audioCount, totals.favoriteCount), (2, 0));
+
+      await dao.setFolderExcluded(hidden.id, false);
+      expect(await songs(playlistId: playlist), ['Song 2']);
+    });
   });
 
   test('upload tasks preserve non-negotiable PRIVATE YouTube default', () async {

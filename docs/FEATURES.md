@@ -16,7 +16,7 @@ Allowed statuses:
 | Feature | Status | Notes |
 | :--- | :--- | :--- |
 | Android-only Flutter + modular Kotlin (`:native:device`, `:native:permissions`, `:native:notifications`, `:native:storage`) | Implemented | `minSdk 26`, `targetSdk 36`, AGP `9.3.1`, Kotlin `2.4.20`, no iOS |
-| AMOLED Black (default), Dark Charcoal, Light themes + 4 live Accent Colors | Implemented | Persisted in Drift `app_settings` (`AppAccentColor`: Indigo/Teal/Amber/Rose) |
+| Match phone (default), Black, Dark grey, Light themes + Wallpaper, Indigo, Teal, Amber, Rose accents | Implemented | Persisted in Drift `app_settings`; wallpaper accent via `DeviceDiagnosticsHostApi.getSystemPalette()` (Android 12+) |
 | Centralized Android `PermissionManager` (API 26–37, partial visual API 34+, contextual requests, revocation detection) | Implemented | Tracks `granted`, `denied`, `permanentlyDenied`, `limitedAccess`, `restricted`, `notRequested`, `notApplicable` |
 | `PermissionsScreen` (grouped categories, rationale, Request, Open Settings, Refresh) | Implemented | Auto-refreshes on `AppLifecycleState.resumed` |
 | Real `MediaStoreIndexer` (Videos, Audio, Images; 100-row batches, cancel, `GENERATION_MODIFIED` incremental) | Implemented | Never loads full library in RAM; preserves `content://` URIs |
@@ -37,7 +37,7 @@ Allowed statuses:
 | Recently Added horizontal carousel (real MediaStore thumbnails + Open With) | Implemented | Ordered by `date_added_ms DESC` |
 | Live Network, Cloud (`BuildConfig`) & Casting status tiles | Implemented | Honest `Not configured` / `Unavailable` states |
 | Real Device Storage (`StatFs`) vs Indexed Media Size separation | Implemented | Clearly distinguishes OS partition vs indexed media |
-| Continue Watching / Recently Played | Not Started | Honest empty state until native Media3 playback engine phase |
+| Continue Watching / Recently Played | Not Started | Not shown until the native Media3 playback engine exists |
 
 ## B. Video Library & Player
 
@@ -51,7 +51,7 @@ Allowed statuses:
 
 | Feature | Status | Notes |
 | :--- | :--- | :--- |
-| Real Audio Library (Songs, Albums, Artists, Genres, Playlists, Favorites) | Implemented | Real MediaStore tags & artwork; create/delete playlists in Drift; Open With & Share |
+| Real Audio Library (Songs, Albums, Artists, Genres, Playlists, Favorites) | Implemented | Real MediaStore tags & artwork; exact album/artist/genre filters; playlists can be filled, renamed, emptied and deleted; Open With & Share |
 | Native Media3 `MediaLibraryService` background audio playback, equalizer, queue, lyrics | Not Started | Intentionally deferred until playback engine phase |
 
 ## D. Photo Gallery & Manager
@@ -76,8 +76,8 @@ Allowed statuses:
 | :--- | :--- | :--- |
 | Debounced Global SQL Search (Videos, Audio, Photos, Folders, Playlists + recent queries) | Implemented | 220 ms debounce + generation cancellation token |
 | Real Storage Breakdown (Device `StatFs`, Indexed SUM, SQLite DB, Thumb Cache, Temp Files) | Implemented | Independent Clear Thumbnail Cache & Clear Temp Files actions |
-| Potential Duplicate Detection (`display_name` + `size_bytes`) | Implemented | Accessible from Settings → Potential Duplicates |
-| Real Persisted Settings (zero dead controls) | Implemented | Theme, Accent Color, Language, Default Tab, Animations, Haptics, Auto-scan, Thumb Quality, Scan Notifications |
+| Potential Duplicate Detection (`display_name` + `size_bytes`) | Implemented | Settings → Find duplicates; copies can be opened and deleted |
+| Real Persisted Settings (zero dead controls) | Implemented | Theme, Accent Color, Default Tab, Animations, Haptics, Auto-scan, Thumb Quality, Scan Notifications |
 | Device Diagnostics screen (full hardware/OS/runtime/HDR/codecs/audio outputs) | Implemented | Updated with battery opt, notifications, network/Wi-Fi, Oplus flag |
 
 ## G. Cloud, Casting & Sharing
