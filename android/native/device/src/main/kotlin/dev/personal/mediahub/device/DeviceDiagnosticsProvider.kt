@@ -90,7 +90,7 @@ class DeviceDiagnosticsProvider(private val context: Context) {
 
     private fun inspectHdrTypes(display: Display?): List<String> {
         val hdrTypes = display?.hdrCapabilities?.supportedHdrTypes ?: return emptyList()
-        return hdrTypes.mapNotNull { type ->
+        return hdrTypes.map { type ->
             when (type) {
                 Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION -> "Dolby Vision"
                 Display.HdrCapabilities.HDR_TYPE_HDR10 -> "HDR10"
