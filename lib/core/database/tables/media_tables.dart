@@ -1,7 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
-import 'converters.dart';
+import '../converters.dart';
 
 const Uuid _uuid = Uuid();
 
