@@ -73,7 +73,7 @@ jobs:
         run: flutter analyze --no-fatal-infos
 
       - name: Unit & widget tests
-        run: flutter test
+        run: flutter test -r expanded --timeout 30s
 
       - name: Resolve version & build arm64-v8a debug APK
         id: build_apk
