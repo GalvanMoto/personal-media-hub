@@ -43,6 +43,9 @@ class _MusicScreenState extends ConsumerState<MusicScreen> {
   List<IndexedMediaItem> _visible = const <IndexedMediaItem>[];
   _MusicTab _tab = _MusicTab.songs;
   _Collection? _collection;
+
+  /// The playlist songs are being picked for, if any. Tapping a song then selects it.
+  _Collection? _pickingFor;
   _AudioSort _sort = _AudioSort.title;
   bool _ascending = true;
   int _limit = _pageSize;
@@ -85,10 +88,11 @@ class _MusicScreenState extends ConsumerState<MusicScreen> {
     });
   }
 
-  void _show(_MusicTab tab, {_Collection? collection}) {
+  void _show(_MusicTab tab, {_Collection? collection, _Collection? pickingFor}) {
     setState(() {
       _tab = tab;
       _collection = collection;
+      _pickingFor = pickingFor;
       _limit = _pageSize;
       _selected.clear();
       _search.clear();
@@ -104,6 +108,8 @@ class _MusicScreenState extends ConsumerState<MusicScreen> {
   void _back() {
     if (_selected.isNotEmpty) {
       setState(_selected.clear);
+    } else if (_pickingFor != null) {
+      _show(_MusicTab.playlists, collection: _pickingFor);
     } else if (_collection != null) {
       _show(_tab);
     }
@@ -124,8 +130,19 @@ class _MusicScreenState extends ConsumerState<MusicScreen> {
   }
 
   Future<void> _addSelectedToPlaylist() async {
-    final done = await addSongsToPlaylist(context, ref, _selected.values.toList());
-    if (done && mounted) setState(_selected.clear);
+    final target = _pickingFor;
+    final done = await addSongsToPlaylist(
+      context,
+      ref,
+      _selected.values.toList(),
+      playlist: target == null ? null : (id: target.key, name: target.name),
+    );
+    if (!done || !mounted) return;
+    if (target == null) {
+      setState(_selected.clear);
+    } else {
+      _show(_MusicTab.playlists, collection: target);
+    }
   }
 
   Future<void> _removeFromPlaylist(IndexedMediaItem item) async {
@@ -179,6 +196,14 @@ class _MusicScreenState extends ConsumerState<MusicScreen> {
           context,
           title: name,
           actions: [
+            SheetAction(
+              icon: Icons.playlist_add_rounded,
+              label: 'Add songs',
+              onTap: () => _show(
+                _MusicTab.songs,
+                pickingFor: (kind: _MusicTab.playlists, key: id, name: name),
+              ),
+            ),
             SheetAction(
               icon: Icons.edit_outlined,
               label: 'Rename',
@@ -248,16 +273,23 @@ class _MusicScreenState extends ConsumerState<MusicScreen> {
     final hasAccess = permission?.allowsReading ?? false;
     final collection = _collection;
     final selecting = _selected.isNotEmpty;
+    final picking = _pickingFor;
 
     return PopScope<void>(
-      canPop: !selecting && collection == null,
+      canPop: !selecting && collection == null && picking == null,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _back();
       },
       child: AppPage(
-        title: collection?.name ?? 'Music',
-        onBack: collection == null ? null : () => _show(_tab),
-        scrollKey: PageStorageKey<String>('music-${_tab.name}-${collection?.key}'),
+        title: picking != null ? 'Add to ${picking.name}' : collection?.name ?? 'Music',
+        onBack: picking != null
+            ? () => _show(_MusicTab.playlists, collection: picking)
+            : collection == null
+                ? null
+                : () => _show(_tab),
+        scrollKey: PageStorageKey<String>(
+          'music-${_tab.name}-${collection?.key}-${picking?.key}',
+        ),
         onNearEnd: () {
           if (_showsSongs && _visible.length >= _limit) setState(() => _limit += _pageSize);
         },
@@ -313,7 +345,9 @@ class _MusicScreenState extends ConsumerState<MusicScreen> {
                 onShare: () => unawaited(
                   shareMedia(context, ref, uris: _selected.keys.toList(), mimeType: 'audio/*'),
                 ),
-                onDelete: () => unawaited(_delete(_selected.keys.toList())),
+                onDelete: picking != null
+                    ? null
+                    : () => unawaited(_delete(_selected.keys.toList())),
               )
             : null,
         slivers: (context, layout) {
@@ -343,7 +377,7 @@ class _MusicScreenState extends ConsumerState<MusicScreen> {
                   onChanged: (_) => setState(() => _limit = _pageSize),
                 ),
               ),
-            if (collection == null)
+            if (collection == null && picking == null)
               SliverToBoxAdapter(
                 child: ChipBar(
                   gutter: layout.gutter,
@@ -407,9 +441,9 @@ class _MusicScreenState extends ConsumerState<MusicScreen> {
                   child: AppEmptyState(
                     icon: Icons.queue_music_rounded,
                     title: 'This playlist is empty',
-                    description: 'Press and hold songs to pick them, then add them here.',
+                    description: 'Tap the songs you want, then add them all at once.',
                     actionLabel: 'Pick songs',
-                    onAction: () => _show(_MusicTab.songs),
+                    onAction: () => _show(_MusicTab.songs, pickingFor: collection),
                   ),
                 )
               : _tab == _MusicTab.favorites
@@ -446,7 +480,7 @@ class _MusicScreenState extends ConsumerState<MusicScreen> {
           contentUri: f.contentUri,
           type: MediaType.audio,
           borderRadius: AppSpacing.borderRadiusSm,
-          selecting: _selected.isNotEmpty,
+          selecting: _selected.isNotEmpty || _pickingFor != null,
           selected: selected,
           iconSize: 22,
         ),
@@ -466,10 +500,12 @@ class _MusicScreenState extends ConsumerState<MusicScreen> {
             AppFormatters.formatDuration(Duration(milliseconds: f.durationMs ?? 0)),
             style: Theme.of(context).textTheme.bodySmall,
           ),
-          if (_selected.isEmpty) MoreButton(onPressed: () => _showSongActions(item)),
+          if (_selected.isEmpty && _pickingFor == null)
+            MoreButton(onPressed: () => _showSongActions(item)),
         ],
       ),
-      onTap: () => _selected.isEmpty ? _play(item) : _toggle(item),
+      onTap: () =>
+          _selected.isEmpty && _pickingFor == null ? _play(item) : _toggle(item),
       onLongPress: () => _toggle(item),
     );
   }

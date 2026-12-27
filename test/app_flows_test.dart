@@ -120,6 +120,32 @@ void main() {
     expect(find.byTooltip('More'), findsOneWidget);
   });
 
+  testWidgets('an empty playlist is filled by tapping songs', (tester) async {
+    await startWithLibrary(tester);
+    await openTab(tester, 'Music');
+    await tester.ensureVisible(find.text('Playlists'));
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Playlists'));
+    await tap(tester, find.text('New playlist'));
+    await tester.enterText(find.byType(TextField).last, 'Drive');
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Create'));
+
+    await tap(tester, find.text('Pick songs'));
+    expect(find.text('Add to Drive'), findsOneWidget);
+    await back(tester);
+    expect(find.text('This playlist is empty'), findsOneWidget);
+
+    await tap(tester, find.text('Pick songs'));
+    await tap(tester, find.text('Copper Wire'));
+    expect(find.text('1 selected'), findsOneWidget);
+    expect(find.byTooltip('Delete'), findsNothing);
+    await tap(tester, find.byTooltip('Add to playlist'));
+    expect(find.text('Added to Drive'), findsOneWidget);
+    expect(find.text('Copper Wire'), findsOneWidget);
+    expect(find.text('Paper Boats'), findsNothing);
+  });
+
   testWidgets('deleting asks Android once, then says what happened', (tester) async {
     final platform = await startWithLibrary(tester);
     await openTab(tester, 'Videos');

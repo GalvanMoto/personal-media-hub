@@ -134,20 +134,26 @@ Future<({String id, String name})?> createPlaylist(BuildContext context, WidgetR
 }
 
 /// Adds songs to a playlist the user picks or creates. Returns whether it happened.
-Future<bool> addSongsToPlaylist(BuildContext context, WidgetRef ref, List<String> fileIds) async {
+Future<bool> addSongsToPlaylist(
+  BuildContext context,
+  WidgetRef ref,
+  List<String> fileIds, {
+  ({String id, String name})? playlist,
+}) async {
   final dao = ref.read(mediaLibraryDaoProvider);
-  final playlists = await dao.watchPlaylistSummaries().first;
-  if (!context.mounted) return false;
-
-  ({String id, String name})? target;
-  if (playlists.isEmpty) {
-    target = await createPlaylist(context, ref);
-  } else {
-    final picked = await showPlaylistSheet(context, playlists);
-    if (picked == null || !context.mounted) return false;
-    target = picked.isNew
-        ? await createPlaylist(context, ref)
-        : (id: picked.id, name: picked.name);
+  var target = playlist;
+  if (target == null) {
+    final playlists = await dao.watchPlaylistSummaries().first;
+    if (!context.mounted) return false;
+    if (playlists.isEmpty) {
+      target = await createPlaylist(context, ref);
+    } else {
+      final picked = await showPlaylistSheet(context, playlists);
+      if (picked == null || !context.mounted) return false;
+      target = picked.isNew
+          ? await createPlaylist(context, ref)
+          : (id: picked.id, name: picked.name);
+    }
   }
   if (target == null) return false;
 
