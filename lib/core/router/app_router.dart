@@ -9,6 +9,9 @@ import '../../features/file_manager/presentation/browse_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../features/photos/presentation/photo_viewer_screen.dart';
 import '../../features/photos/presentation/photos_screen.dart';
+import '../../features/player/application/player_controller.dart';
+import '../../features/player/presentation/now_playing_screen.dart';
+import '../../features/player/presentation/video_player_screen.dart';
 import '../../features/search/presentation/global_search_screen.dart';
 import '../../features/settings/presentation/permissions_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
@@ -29,6 +32,25 @@ CustomTransitionPage<void> _fadePage({required GoRouterState state, required Wid
               ? pageChild
               : FadeTransition(
                   opacity: animation.drive(CurveTween(curve: AppMotion.standard)),
+                  child: pageChild,
+                ),
+    );
+
+/// The music player rises from the mini player at the bottom.
+CustomTransitionPage<void> _risingPage(GoRouterState state, Widget child) =>
+    CustomTransitionPage<void>(
+      key: state.pageKey,
+      child: child,
+      transitionDuration: AppMotion.slow,
+      reverseTransitionDuration: AppMotion.medium,
+      transitionsBuilder: (context, animation, _, pageChild) =>
+          MediaQuery.disableAnimationsOf(context)
+              ? pageChild
+              : SlideTransition(
+                  position: animation.drive(
+                    Tween(begin: const Offset(0, 1), end: Offset.zero)
+                        .chain(CurveTween(curve: AppMotion.page)),
+                  ),
                   child: pageChild,
                 ),
     );
@@ -94,6 +116,24 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             child: const Scaffold(body: Center(child: Text('This photo is no longer available.'))),
           );
         },
+      ),
+      GoRoute(
+        path: AppRoutes.videoPlayer,
+        pageBuilder: (_, state) {
+          final extra = state.extra;
+          return _fadePage(
+            state: state,
+            child: extra is PlayerItem
+                ? VideoPlayerScreen(item: extra)
+                : const Scaffold(
+                    body: Center(child: Text('This video is no longer available.')),
+                  ),
+          );
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.nowPlaying,
+        pageBuilder: (_, state) => _risingPage(state, const NowPlayingScreen()),
       ),
       GoRoute(
         path: AppRoutes.settings,

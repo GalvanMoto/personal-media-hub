@@ -4,3 +4,4 @@
 -keep class dev.personal.mediahub.permissions.** { *; }
 -keep class dev.personal.mediahub.notifications.** { *; }
 -keep class dev.personal.mediahub.storage.** { *; }
+-keep class dev.personal.mediahub.media.** { *; }

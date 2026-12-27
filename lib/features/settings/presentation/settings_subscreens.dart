@@ -206,7 +206,13 @@ class _DuplicatesScreenState extends ConsumerState<DuplicatesScreen> {
     final (id, delete) = picked;
     final file = copies.firstWhere((c) => c.file.id == id).file;
     if (!delete) {
-      await openMedia(context, ref, contentUri: file.contentUri, mimeType: file.mimeType);
+      await openMedia(
+        context,
+        ref,
+        contentUri: file.contentUri,
+        mimeType: file.mimeType,
+        showPlayer: true,
+      );
       return;
     }
     final deleted = await deleteMedia(

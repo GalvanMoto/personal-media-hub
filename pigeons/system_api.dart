@@ -227,3 +227,42 @@ abstract class MediaLibraryHostApi {
 
   CloudConfigStatusDto getCloudConfigurationStatus();
 }
+
+enum RepeatModeDto { off, one, all }
+
+class PlayableItemDto {
+  PlayableItemDto({
+    required this.id,
+    required this.uri,
+    required this.title,
+    required this.artist,
+    required this.isVideo,
+  });
+
+  String id;
+  String uri;
+  String title;
+  String? artist;
+  bool isVideo;
+}
+
+/// Controls the player. What it does comes back on the playback event channel.
+@HostApi()
+abstract class PlaybackHostApi {
+  /// Reports music that kept playing while the app was closed.
+  void attach();
+
+  void open(List<PlayableItemDto> items, int startIndex, int startPositionMs);
+  void play();
+  void pause();
+  void seekTo(int positionMs);
+  void skipNext();
+  void skipPrevious();
+  void skipTo(int index);
+  void setSpeed(double speed);
+  void setRepeatMode(RepeatModeDto mode);
+  void setShuffle(bool enabled);
+  void selectTrack(String id);
+  void disableSubtitles();
+  void stop();
+}

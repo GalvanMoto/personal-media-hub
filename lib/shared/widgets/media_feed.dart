@@ -32,6 +32,22 @@ typedef MediaQueryArgs = ({
   int limit,
 });
 
+extension MediaQueryStream on MediaLibraryDao {
+  Stream<List<IndexedMediaItem>> watchQuery(MediaQueryArgs q, {int? limit}) => watchMediaPage(
+        mediaType: q.type,
+        searchQuery: q.search,
+        favoritesOnly: q.favorites,
+        folderId: q.folderId,
+        album: q.album,
+        artist: q.artist,
+        genre: q.genre,
+        playlistId: q.playlistId,
+        sortBy: q.sortBy,
+        ascending: q.ascending,
+        limit: limit ?? q.limit,
+      );
+}
+
 /// Live list of media as a sliver. Keeps showing the previous items while a changed
 /// query loads, so typing or loading more never flashes.
 class MediaFeed extends ConsumerStatefulWidget {
@@ -55,22 +71,8 @@ class MediaFeed extends ConsumerStatefulWidget {
 class _MediaFeedState extends ConsumerState<MediaFeed> {
   late Stream<List<IndexedMediaItem>> _stream = _open();
 
-  Stream<List<IndexedMediaItem>> _open() {
-    final q = widget.query;
-    return ref.read(mediaLibraryDaoProvider).watchMediaPage(
-          mediaType: q.type,
-          searchQuery: q.search,
-          favoritesOnly: q.favorites,
-          folderId: q.folderId,
-          album: q.album,
-          artist: q.artist,
-          genre: q.genre,
-          playlistId: q.playlistId,
-          sortBy: q.sortBy,
-          ascending: q.ascending,
-          limit: q.limit,
-        );
-  }
+  Stream<List<IndexedMediaItem>> _open() =>
+      ref.read(mediaLibraryDaoProvider).watchQuery(widget.query);
 
   @override
   void didUpdateWidget(MediaFeed oldWidget) {

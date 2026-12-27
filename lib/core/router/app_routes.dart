@@ -8,6 +8,8 @@ abstract final class AppRoutes {
 
   static const String search = '/search';
   static const String photoViewer = '/photos/viewer';
+  static const String videoPlayer = '/player/video';
+  static const String nowPlaying = '/player/music';
   static const String settings = '/settings';
   static const String settingsPermissions = '/settings/permissions';
   static const String settingsColorOs = '/settings/coloros';

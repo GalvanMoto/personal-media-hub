@@ -15,6 +15,7 @@ import 'package:personal_media_hub/core/router/app_routes.dart';
 import 'package:personal_media_hub/core/theme/app_theme.dart';
 
 import '../test/support/test_app.dart';
+import '../test/support/test_playback.dart';
 
 /// Pictures of the main pages for review. Run with `--update-goldens`; the images are
 /// output, not something to compare against. The artwork is generated here.
@@ -90,6 +91,7 @@ void main() {
     Future<void> Function(GoRouter router)? after,
     Brightness brightness = Brightness.dark,
     bool withLibrary = true,
+    TestPlayback? playback,
   }) async {
     debugDisableShadows = false;
     await tester.runAsync(() async {
@@ -105,6 +107,7 @@ void main() {
         permissions: withLibrary ? mediaPermissions(PermissionStatusDto.granted) : null,
         thumbnailFor: (uri) => '${artwork.path}/${uri.hashCode.abs() % 12}.png',
       ),
+      playback: playback,
       size: size,
       textScale: 0.9,
       brightness: brightness,
@@ -167,7 +170,7 @@ void main() {
           await tester.pumpAndSettle();
           await picture('1-scrolled');
 
-          final from = tester.getCenter(find.text('Photos').last);
+          final from = tester.getCenter(find.byTooltip('Photos'));
           final finger = await tester.startGesture(from);
           for (var step = 1; step <= 5; step++) {
             await finger.moveTo(from - Offset(34.0 * step, 0));
@@ -193,6 +196,61 @@ void main() {
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 70));
           await picture('5-page-sliding-in');
+          await tester.pumpAndSettle();
+        },
+      );
+    });
+  }
+
+  for (final (name, size) in [
+    ('night', const Size(411, 904)),
+    ('landscape', const Size(904, 411)),
+    ('tablet', const Size(1280, 800)),
+  ]) {
+    testWidgets('players, $name', (tester) async {
+      Future<void> picture(String page) async {
+        for (var i = 0; i < 4; i++) {
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
+          await tester.pumpAndSettle();
+        }
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('out/$name-player-$page.png'),
+        );
+      }
+
+      final playback = TestPlayback()..durationMs = 187000;
+      await shoot(
+        tester,
+        '$name-player',
+        {'0-music': AppRoutes.audio},
+        size: size,
+        playback: playback,
+        after: (router) async {
+          await tester.tap(find.text('Nine Lanterns'));
+          await tester.pumpAndSettle();
+          playback
+            ..positionMs = 71000
+            ..report();
+          await tester.pumpAndSettle();
+          await picture('1-mini');
+          unawaited(router.push(AppRoutes.nowPlaying));
+          await tester.pumpAndSettle();
+          await picture('2-music');
+          router.pop();
+          await tester.pumpAndSettle();
+          router.go(AppRoutes.videos);
+          await tester.pumpAndSettle();
+          playback.durationMs = 7440000;
+          await tester.tap(find.text('Beach walk'));
+          await tester.pumpAndSettle();
+          playback
+            ..positionMs = 2520000
+            ..report()
+            ..showSubtitle('We should have brought the big umbrella.');
+          await tester.pumpAndSettle();
+          await picture('3-video');
+          router.pop();
           await tester.pumpAndSettle();
         },
       );

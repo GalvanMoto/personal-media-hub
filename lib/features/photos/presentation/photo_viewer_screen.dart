@@ -243,7 +243,7 @@ class _PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> {
                               _action(
                                 Icons.open_in_new_rounded,
                                 'Open in another app',
-                                () => openMedia(
+                                () => openInAnotherApp(
                                   context,
                                   ref,
                                   contentUri: file.contentUri,

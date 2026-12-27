@@ -12,7 +12,10 @@ import 'package:personal_media_hub/core/platform/device_diagnostics_service.dart
 import 'package:personal_media_hub/core/platform/generated/system_api.g.dart';
 import 'package:personal_media_hub/core/platform/system_platform_service.dart';
 import 'package:personal_media_hub/core/theme/app_theme.dart';
+import 'package:personal_media_hub/features/player/application/player_controller.dart';
 import 'package:personal_media_hub/shared/models/device_diagnostics.dart';
+
+import 'test_playback.dart';
 
 /// Stand-ins for Android, used only by tests.
 class TestDiagnosticsService implements DeviceDiagnosticsService {
@@ -400,6 +403,7 @@ Future<void> pumpApp(
   WidgetTester tester, {
   required AppDatabase db,
   required TestPlatform platform,
+  TestPlayback? playback,
   Size size = const Size(411, 904),
   double textScale = 1,
   Brightness brightness = Brightness.dark,
@@ -422,6 +426,8 @@ Future<void> pumpApp(
   addTearDown(view.reset);
   addTearDown(tester.platformDispatcher.clearAllTestValues);
   addTearDown(platform.dispose);
+  final player = playback ?? TestPlayback();
+  addTearDown(player.dispose);
 
   await tester.pumpWidget(
     ProviderScope(
@@ -430,6 +436,7 @@ Future<void> pumpApp(
         deviceDiagnosticsServiceProvider
             .overrideWithValue(TestDiagnosticsService(palette: palette)),
         systemPlatformServiceProvider.overrideWithValue(platform),
+        playbackPlatformProvider.overrideWithValue(player),
       ],
       child: const PersonalMediaHubApp(),
     ),

@@ -80,6 +80,8 @@ dependencies {
     implementation(project(":native:permissions"))
     implementation(project(":native:notifications"))
     implementation(project(":native:storage"))
+    implementation(project(":native:media"))
+    implementation("androidx.media3:media3-common:1.11.1")
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.fragment:fragment-ktx:1.8.8")
 }

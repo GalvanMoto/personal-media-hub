@@ -18,6 +18,7 @@ import '../../../shared/widgets/app_page.dart';
 import '../../../shared/widgets/glass.dart';
 import '../../../shared/widgets/media_feed.dart';
 import '../../../shared/widgets/search_field.dart';
+import '../../player/application/player_controller.dart';
 
 enum _MusicTab { songs, albums, artists, playlists, genres, favorites }
 
@@ -35,6 +36,9 @@ class MusicScreen extends ConsumerStatefulWidget {
 
 class _MusicScreenState extends ConsumerState<MusicScreen> {
   static const int _pageSize = 80;
+
+  /// The most songs queued up by playing one from a list.
+  static const int _maxQueue = 1000;
 
   final TextEditingController _search = TextEditingController();
 
@@ -115,14 +119,46 @@ class _MusicScreenState extends ConsumerState<MusicScreen> {
     }
   }
 
-  void _play(IndexedMediaItem item) => unawaited(
-        openMedia(
-          context,
-          ref,
-          contentUri: item.file.contentUri,
-          mimeType: item.file.mimeType,
-        ),
-      );
+  /// Plays a song and lines up the rest of the list it was picked from.
+  Future<void> _play(IndexedMediaItem item) async {
+    final player = ref.read(playerProvider.notifier);
+    final all =
+        await ref.read(mediaLibraryDaoProvider).watchQuery(_query, limit: _maxQueue).first;
+    final index = all.indexWhere((i) => i.file.id == item.file.id);
+    final list = index < 0 ? [item] : all;
+    await player.open(
+      [
+        for (final i in list)
+          PlayerItem.fromFile(
+            i.file,
+            artist: switch (i.metadata?.artist?.trim()) {
+              null || '' => null,
+              final name => name,
+            },
+          ),
+      ],
+      index: index < 0 ? 0 : index,
+    );
+  }
+
+  /// The list of songs on screen.
+  MediaQueryArgs get _query {
+    final collection = _collection;
+    String? keyFor(_MusicTab kind) => collection?.kind == kind ? collection?.key : null;
+    return (
+      type: MediaType.audio,
+      search: _search.text,
+      favorites: collection == null && _tab == _MusicTab.favorites,
+      folderId: keyFor(_MusicTab.songs),
+      album: keyFor(_MusicTab.albums),
+      artist: keyFor(_MusicTab.artists),
+      genre: keyFor(_MusicTab.genres),
+      playlistId: keyFor(_MusicTab.playlists),
+      sortBy: _sort.name,
+      ascending: _ascending,
+      limit: _limit,
+    );
+  }
 
   Future<void> _delete(List<String> uris) async {
     final deleted = await deleteMedia(context, ref, uris: uris, singular: 'song', plural: 'songs');
@@ -228,7 +264,7 @@ class _MusicScreenState extends ConsumerState<MusicScreen> {
         title: f.title,
         subtitle: artist.isEmpty ? MediaLibraryDao.unknownArtist : artist,
         actions: [
-          SheetAction(icon: Icons.play_arrow_rounded, label: 'Play', onTap: () => _play(item)),
+          SheetAction(icon: Icons.play_arrow_rounded, label: 'Play', onTap: () => unawaited(_play(item))),
           SheetAction(
             icon: Icons.playlist_add_rounded,
             label: 'Add to playlist',
@@ -417,22 +453,9 @@ class _MusicScreenState extends ConsumerState<MusicScreen> {
   Widget _songs(PageLayout layout) {
     final collection = _collection;
     final searching = _search.text.trim().isNotEmpty;
-    String? keyFor(_MusicTab kind) => collection?.kind == kind ? collection?.key : null;
 
     return MediaFeed(
-      query: (
-        type: MediaType.audio,
-        search: _search.text,
-        favorites: collection == null && _tab == _MusicTab.favorites,
-        folderId: keyFor(_MusicTab.songs),
-        album: keyFor(_MusicTab.albums),
-        artist: keyFor(_MusicTab.artists),
-        genre: keyFor(_MusicTab.genres),
-        playlistId: keyFor(_MusicTab.playlists),
-        sortBy: _sort.name,
-        ascending: _ascending,
-        limit: _limit,
-      ),
+      query: _query,
       loading: layout.box(const LoadingSkeleton()),
       empty: searching
           ? PageMessage(child: NoMatches(query: _search.text.trim()))
@@ -505,7 +528,7 @@ class _MusicScreenState extends ConsumerState<MusicScreen> {
         ],
       ),
       onTap: () =>
-          _selected.isEmpty && _pickingFor == null ? _play(item) : _toggle(item),
+          _selected.isEmpty && _pickingFor == null ? unawaited(_play(item)) : _toggle(item),
       onLongPress: () => _toggle(item),
     );
   }

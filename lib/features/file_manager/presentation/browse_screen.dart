@@ -236,8 +236,15 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
     if (mounted) showMessage(context, 'Removed ${root.displayName}');
   }
 
-  void _openFile(SafEntryDto entry) =>
-      unawaited(openMedia(context, ref, contentUri: entry.uri, mimeType: entry.mimeType));
+  void _openFile(SafEntryDto entry) => unawaited(
+        openMedia(
+          context,
+          ref,
+          contentUri: entry.uri,
+          mimeType: entry.mimeType,
+          title: entry.name,
+        ),
+      );
 
   void _showEntryActions(SafEntryDto entry) {
     final canWrite = _root?.canWrite ?? false;

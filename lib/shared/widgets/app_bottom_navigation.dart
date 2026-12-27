@@ -20,7 +20,8 @@ class AppNavItem {
   final IconData selectedIcon;
 }
 
-/// Floating glass pill with a round search button beside it. Content runs beneath.
+/// Floating glass pill of icons with a round search button beside it. Content runs
+/// beneath. Screen readers still get the names.
 class AppBottomNavigation extends StatelessWidget {
   const AppBottomNavigation({
     required this.items,
@@ -180,11 +181,11 @@ class AppSideNavigation extends StatelessWidget {
               builder: (context, constraints) {
                 const inset = _TabStrip.inset * 2;
                 final slot = math.min(
-                  extended ? 54.0 : 62.0,
+                  extended ? 54.0 : 56.0,
                   (constraints.maxHeight - inset) / items.length,
                 );
                 return SizedBox(
-                  width: extended ? 220 : 80,
+                  width: extended ? 220 : 64,
                   height: slot * items.length + inset,
                   child: _TabStrip(
                     axis: Axis.vertical,
@@ -224,7 +225,7 @@ class _TabStrip extends StatefulWidget {
   final ValueChanged<int> onSelected;
   final bool haptics;
 
-  /// Labels beside the icons instead of beneath.
+  /// Labels beside the icons. Otherwise only the icons show.
   final bool inline;
 
   @override
@@ -474,28 +475,20 @@ class _NavButton extends StatelessWidget {
     final color = Color.lerp(surfaces.textSecondary, surfaces.accent, highlight)!;
     final textTheme = Theme.of(context).textTheme;
     // The outline fills in as the marker arrives.
+    final size = inline ? 23.0 : 27.0;
     final icon = Transform.scale(
       scale: 1 + 0.08 * highlight,
       child: Stack(
         children: [
-          Icon(item.icon, size: 23, color: color.withValues(alpha: 1 - highlight)),
-          Icon(item.selectedIcon, size: 23, color: color.withValues(alpha: highlight)),
+          Icon(item.icon, size: size, color: color.withValues(alpha: 1 - highlight)),
+          Icon(item.selectedIcon, size: size, color: color.withValues(alpha: highlight)),
         ],
-      ),
-    );
-    final label = Text(
-      item.label,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.15),
-      style: (inline ? textTheme.titleMedium! : textTheme.labelSmall!).copyWith(
-        color: color,
-        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
       ),
     );
     return Semantics(
       button: true,
       selected: selected,
+      label: inline ? null : item.label,
       child: InkWell(
         onTap: onTap,
         borderRadius: const BorderRadius.all(Radius.circular(26)),
@@ -505,12 +498,30 @@ class _NavButton extends StatelessWidget {
             ? Padding(
                 padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
                 child: Row(
-                  children: [icon, const SizedBox(width: 14), Expanded(child: label)],
+                  children: [
+                    icon,
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Text(
+                        item.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.15),
+                        style: textTheme.titleMedium!.copyWith(
+                          color: color,
+                          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               )
-            : Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [icon, const SizedBox(height: 3), label],
+            : Tooltip(
+                message: item.label,
+                // The label above already says it, and holding must not stop a slide.
+                excludeFromSemantics: true,
+                triggerMode: TooltipTriggerMode.manual,
+                child: Center(child: icon),
               ),
       ),
     );

@@ -79,7 +79,7 @@ void main() {
       textScale: 1.3,
     );
     for (final tab in ['Videos', 'Music', 'Photos', 'Browse', 'Home']) {
-      await tester.tap(find.text(tab).last);
+      await tester.tap(find.byTooltip(tab));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: tab);
     }

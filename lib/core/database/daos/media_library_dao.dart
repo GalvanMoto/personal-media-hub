@@ -557,6 +557,38 @@ class MediaLibraryDao extends DatabaseAccessor<AppDatabase> with _$MediaLibraryD
         .map((rows) => rows.isNotEmpty);
   }
 
+  Future<MediaFileRow?> fileByContentUri(String contentUri) =>
+      (select(mediaFiles)..where((t) => t.contentUri.equals(contentUri))).getSingleOrNull();
+
+  /// Where to continue a file. Zero when it was barely started or already finished.
+  Future<Duration> resumePosition(String mediaFileId) async {
+    final row = await (select(playbackProgresses)
+          ..where((t) => t.mediaFileId.equals(mediaFileId)))
+        .getSingleOrNull();
+    if (row == null || row.isCompleted || row.positionMs < 10000) return Duration.zero;
+    return Duration(milliseconds: row.positionMs);
+  }
+
+  /// Within the last twentieth, usually the credits, a file counts as finished.
+  Future<void> savePlaybackPosition(
+    String mediaFileId, {
+    required Duration position,
+    required Duration duration,
+  }) {
+    final total = duration.inMilliseconds;
+    final ratio = total <= 0 ? 0.0 : (position.inMilliseconds / total).clamp(0.0, 1.0);
+    return into(playbackProgresses).insertOnConflictUpdate(
+      PlaybackProgressesCompanion.insert(
+        mediaFileId: mediaFileId,
+        positionMs: Value(position.inMilliseconds),
+        durationMs: Value(total),
+        completionRatio: Value(ratio),
+        isCompleted: Value(ratio >= 0.95),
+        lastPlayedAtMs: DateTime.now().millisecondsSinceEpoch,
+      ),
+    );
+  }
+
   Future<MediaFolderRow?> folderById(String folderId) =>
       (select(mediaFolders)..where((f) => f.id.equals(folderId))).getSingleOrNull();
 

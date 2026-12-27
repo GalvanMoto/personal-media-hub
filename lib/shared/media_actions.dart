@@ -2,9 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../core/di/providers.dart';
 import '../core/platform/generated/system_api.g.dart';
+import '../core/router/app_routes.dart';
+import '../features/player/application/player_controller.dart';
 import 'widgets/action_sheets.dart';
 
 /// Flows shared by every screen that lists media, so the same action always asks,
@@ -49,7 +52,42 @@ Future<void> requestAllAccess(WidgetRef ref) async {
   if (await permissions.requestAllMedia()) await sync.startFullScan();
 }
 
+/// Plays a video or a song in the app, and hands any other file to one that can open
+/// it. [title] names files that are not in the library. [showPlayer] opens the music
+/// player too, for pages without the mini player.
 Future<void> openMedia(
+  BuildContext context,
+  WidgetRef ref, {
+  required String contentUri,
+  required String mimeType,
+  String? title,
+  bool showPlayer = false,
+}) async {
+  final isVideo = mimeType.startsWith('video/');
+  final isAudio = mimeType.startsWith('audio/') || mimeType == 'application/ogg';
+  if (!isVideo && !isAudio) {
+    await openInAnotherApp(context, ref, contentUri: contentUri, mimeType: mimeType);
+    return;
+  }
+  final file = await ref.read(mediaLibraryDaoProvider).fileByContentUri(contentUri);
+  if (!context.mounted) return;
+  final item = file == null
+      ? PlayerItem(
+          uri: contentUri,
+          title: title ?? (isVideo ? 'Video' : 'Audio'),
+          isVideo: isVideo,
+          mimeType: mimeType,
+        )
+      : PlayerItem.fromFile(file);
+  if (item.isVideo) {
+    unawaited(context.push(AppRoutes.videoPlayer, extra: item));
+    return;
+  }
+  if (showPlayer) unawaited(context.push(AppRoutes.nowPlaying));
+  await ref.read(playerProvider.notifier).open([item]);
+}
+
+Future<void> openInAnotherApp(
   BuildContext context,
   WidgetRef ref, {
   required String contentUri,

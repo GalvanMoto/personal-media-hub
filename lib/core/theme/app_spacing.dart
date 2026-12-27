@@ -12,7 +12,7 @@ abstract final class AppSpacing {
   static const double xxxl = 48;
 
   static const double minTouchTarget = 48;
-  static const double navBarHeight = 64;
+  static const double navBarHeight = 60;
 
   static const EdgeInsets cardPadding = EdgeInsets.all(md);
 

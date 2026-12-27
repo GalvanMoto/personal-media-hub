@@ -1,6 +1,7 @@
 package dev.personal.mediahub
 
 import android.content.Intent
+import dev.personal.mediahub.media.PlaybackClient
 import dev.personal.mediahub.notifications.AppNotificationManager
 import dev.personal.mediahub.permissions.PermissionManager
 import dev.personal.mediahub.platform.ConnectivityEventHandler
@@ -10,7 +11,10 @@ import dev.personal.mediahub.platform.MediaLibraryHostApi
 import dev.personal.mediahub.platform.MediaLibraryHostApiImpl
 import dev.personal.mediahub.platform.PermissionsHostApi
 import dev.personal.mediahub.platform.PermissionsHostApiImpl
+import dev.personal.mediahub.platform.PlaybackHostApi
+import dev.personal.mediahub.platform.PlaybackHostApiImpl
 import dev.personal.mediahub.platform.SystemEventChannels
+import dev.personal.mediahub.platform.VideoSurfaceFactory
 import dev.personal.mediahub.storage.SafFileManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -28,6 +32,7 @@ class MainActivity : FlutterActivity() {
     private lateinit var notificationManager: AppNotificationManager
     private lateinit var safFileManager: SafFileManager
     private var mediaLibraryHostApi: MediaLibraryHostApiImpl? = null
+    private var playbackClient: PlaybackClient? = null
 
     private var scanSink: EventChannel.EventSink? = null
     private var changeSink: EventChannel.EventSink? = null
@@ -62,6 +67,18 @@ class MainActivity : FlutterActivity() {
         DeviceDiagnosticsHostApi.setUp(messenger, DeviceDiagnosticsHostApiImpl(applicationContext))
         PermissionsHostApi.setUp(messenger, PermissionsHostApiImpl(permissionManager))
         MediaLibraryHostApi.setUp(messenger, mediaImpl)
+
+        val playback = PlaybackClient(applicationContext).also { playbackClient = it }
+        PlaybackHostApi.setUp(messenger, PlaybackHostApiImpl(playback))
+        flutterEngine.platformViewsController.registry
+            .registerViewFactory(VideoSurfaceFactory.VIEW_TYPE, VideoSurfaceFactory(playback))
+        SystemEventChannels.registerEventChannel(
+            messenger,
+            SystemEventChannels.PLAYBACK_EVENTS,
+            SystemEventChannels.createSimpleStreamHandler { events ->
+                playback.sink = events?.let { sink -> { event -> sink.success(event) } }
+            },
+        )
 
         SystemEventChannels.registerEventChannel(
             messenger,
@@ -123,6 +140,9 @@ class MainActivity : FlutterActivity() {
         DeviceDiagnosticsHostApi.setUp(messenger, null)
         PermissionsHostApi.setUp(messenger, null)
         MediaLibraryHostApi.setUp(messenger, null)
+        PlaybackHostApi.setUp(messenger, null)
+        playbackClient?.release()
+        playbackClient = null
         connectivityHandler?.onCancel(null)
         connectivityHandler = null
         mediaLibraryHostApi?.dispose()

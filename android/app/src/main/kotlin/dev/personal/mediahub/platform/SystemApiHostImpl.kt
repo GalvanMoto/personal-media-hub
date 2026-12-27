@@ -391,6 +391,7 @@ object SystemEventChannels {
     const val CHANGE_EVENTS = "dev.personal.mediahub/media_change_events"
     const val PERMISSION_EVENTS = "dev.personal.mediahub/permission_events"
     const val CONNECTIVITY_EVENTS = "dev.personal.mediahub/connectivity_events"
+    const val PLAYBACK_EVENTS = "dev.personal.mediahub/playback_events"
 
     fun createSimpleStreamHandler(
         onSinkChanged: (EventChannel.EventSink?) -> Unit,

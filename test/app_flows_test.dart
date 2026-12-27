@@ -36,7 +36,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> openTab(WidgetTester tester, String label) => tap(tester, find.text(label).last);
+  Future<void> openTab(WidgetTester tester, String label) => tap(tester, find.byTooltip(label));
 
   Future<void> back(WidgetTester tester) async {
     await tester.binding.handlePopRoute();
@@ -276,9 +276,9 @@ void main() {
     await startWithLibrary(tester);
     expect(find.text('Recently added'), findsOneWidget);
 
-    final from = tester.getCenter(find.text('Home'));
+    final from = tester.getCenter(find.byTooltip('Home'));
     final gesture = await tester.startGesture(from);
-    final target = tester.getCenter(find.text('Browse'));
+    final target = tester.getCenter(find.byTooltip('Browse'));
     for (var step = 1; step <= 8; step++) {
       await gesture.moveTo(Offset.lerp(from, target, step / 8)!);
       await tester.pump(const Duration(milliseconds: 16));
@@ -340,7 +340,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     await tap(tester, find.text('Nine Lanterns'));
-    expect(platform.opened, ['content://media/audio/3']);
+    expect(platform.opened, isEmpty);
+    expect(find.byTooltip('Close player'), findsOneWidget);
+    await back(tester);
 
     await tap(tester, find.byTooltip('Clear search'));
     expect(find.text('Recent searches'), findsOneWidget);

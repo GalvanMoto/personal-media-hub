@@ -115,7 +115,15 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
   void _openFile(MediaFileRow file) {
     _remember();
     if (file.mediaType != MediaType.image) {
-      unawaited(openMedia(context, ref, contentUri: file.contentUri, mimeType: file.mimeType));
+      unawaited(
+        openMedia(
+          context,
+          ref,
+          contentUri: file.contentUri,
+          mimeType: file.mimeType,
+          showPlayer: true,
+        ),
+      );
       return;
     }
     final photos = _files.where((f) => f.mediaType == MediaType.image).toList(growable: false);
