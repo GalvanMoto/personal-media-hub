@@ -4,7 +4,7 @@ Android-only native Gradle configuration (no iOS project).
 
 ```text
 android/
-├── app/                 # Thin FlutterFragmentActivity shell + Pigeon registration + Manifest
+├── app/                 # Thin FlutterActivity shell + Pigeon registration + Manifest
 └── native/
     ├── device/          # IMPLEMENTED (Phase 1): Real hardware/ColorOS/HDR/codec/storage diagnostics
     ├── media/           # CONTRACT ONLY: PlaybackEngine interface (Media3 primary; LibVLC deferred)
