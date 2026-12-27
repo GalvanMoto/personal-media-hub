@@ -1,4 +1,10 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 import 'generated/system_api.g.dart';
 
@@ -36,6 +42,10 @@ abstract interface class SystemPlatformService {
 
   /// Saves the edited photo as a new one. Throws a [PlatformException] when it cannot.
   Future<String> savePhotoCopy({required String contentUri, required PhotoEditDto edit});
+  Future<bool> isHdrPhoto(String contentUri);
+
+  /// The photo drawn by Android itself, which can light bright parts beyond normal white.
+  Widget hdrPhoto(String contentUri);
   Future<List<FaceBoxDto>> findFaces(String contentUri);
   Future<bool> openPhoneEditor({required String contentUri, required String mimeType});
   Future<int> getThumbnailCacheSizeBytes();
@@ -162,6 +172,34 @@ class PigeonSystemPlatformService implements SystemPlatformService {
   @override
   Future<String> savePhotoCopy({required String contentUri, required PhotoEditDto edit}) =>
       _mediaApi.savePhotoCopy(contentUri, edit);
+
+  @override
+  Future<bool> isHdrPhoto(String contentUri) => _mediaApi.isHdrPhoto(contentUri);
+
+  @override
+  Widget hdrPhoto(String contentUri) {
+    const viewType = 'dev.personal.mediahub/hdr_photo';
+    return PlatformViewLink(
+      viewType: viewType,
+      surfaceFactory: (context, controller) => AndroidViewSurface(
+        controller: controller as AndroidViewController,
+        gestureRecognizers: const <Factory<OneSequenceGestureRecognizer>>{},
+        hitTestBehavior: PlatformViewHitTestBehavior.transparent,
+      ),
+      onCreatePlatformView: (params) {
+        // The other ways copy the view into a normal picture, which loses the brightness.
+        final controller = PlatformViewsService.initExpensiveAndroidView(
+          id: params.id,
+          viewType: viewType,
+          layoutDirection: TextDirection.ltr,
+          creationParams: contentUri,
+          creationParamsCodec: const StandardMessageCodec(),
+        )..addOnPlatformViewCreatedListener(params.onPlatformViewCreated);
+        unawaited(controller.create());
+        return controller;
+      },
+    );
+  }
 
   @override
   Future<List<FaceBoxDto>> findFaces(String contentUri) => _mediaApi.findFaces(contentUri);

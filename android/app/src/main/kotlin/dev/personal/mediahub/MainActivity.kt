@@ -8,6 +8,7 @@ import dev.personal.mediahub.permissions.PermissionManager
 import dev.personal.mediahub.platform.ConnectivityEventHandler
 import dev.personal.mediahub.platform.DeviceDiagnosticsHostApi
 import dev.personal.mediahub.platform.DeviceDiagnosticsHostApiImpl
+import dev.personal.mediahub.platform.HdrPhotoFactory
 import dev.personal.mediahub.platform.MediaLibraryHostApi
 import dev.personal.mediahub.platform.MediaLibraryHostApiImpl
 import dev.personal.mediahub.platform.PermissionsHostApi
@@ -94,6 +95,8 @@ class MainActivity : FlutterActivity() {
         PlaybackHostApi.setUp(messenger, PlaybackHostApiImpl(playback))
         flutterEngine.platformViewsController.registry
             .registerViewFactory(VideoSurfaceFactory.VIEW_TYPE, VideoSurfaceFactory(playback))
+        flutterEngine.platformViewsController.registry
+            .registerViewFactory(HdrPhotoFactory.VIEW_TYPE, HdrPhotoFactory(this))
         SystemEventChannels.registerEventChannel(
             messenger,
             SystemEventChannels.PLAYBACK_EVENTS,

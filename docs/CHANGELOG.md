@@ -4,6 +4,11 @@ All notable changes are recorded here (Keep a Changelog format).
 
 ## [Unreleased]
 
+### HDR photos (2026-12-27)
+- Photos with an HDR gain map (Ultra HDR, which OPPO's camera calls ProXDR) glow brighter than normal white when opened full screen, as in the phone's own gallery. A button turns it off and on. Needs Android 14 and an HDR screen; other phones show the photo as before.
+- The gallery and the editor's preview stay in normal brightness.
+- Edited copies keep the glow, except where something was blurred, hidden or drawn over.
+
 ### Photo editor (2026-12-27)
 - "Edit" in the photo viewer opens an editor with 35 filters in five groups (Vintage, Film, Color, Mood, Black & white), each with a strength, and sliders for light, contrast, color, warmth, tint, fade, dark corners and grain. Hold the photo to see the original; every step can be undone.
 - "Auto" evens out light and colour from the photo's own histogram. It is a calculation, not AI.

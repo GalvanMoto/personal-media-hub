@@ -214,6 +214,48 @@ void main() {
       expect(find.text('Add to favorites'), findsOneWidget);
     });
 
+    testWidgets('an HDR photo glows only while it is open and still', (tester) async {
+      await db.mediaLibraryDao.upsertMediaBatch(sampleLibrary());
+      final platform = TestPlatform(permissions: mediaPermissions(PermissionStatusDto.granted))
+        ..hdrPhotos.add('content://media/image/1');
+      await pumpApp(tester, db: db, platform: platform);
+      await tester.tap(find.byTooltip('Photos'));
+      await tester.pumpAndSettle();
+      final glow = find.byKey(const ValueKey<String>('hdr content://media/image/1'));
+      await tester.tap(
+        find
+            .byWidgetPredicate((w) => w is MediaThumb && w.contentUri == 'content://media/image/1')
+            .hitTestable(),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(glow, findsNothing);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(glow, findsOneWidget);
+      await tester.tap(find.byTooltip('HDR is on'));
+      await tester.pumpAndSettle();
+      expect(glow, findsNothing);
+      await tester.tap(find.byTooltip('HDR is off'));
+      await tester.pumpAndSettle();
+      expect(glow, findsOneWidget);
+
+      // The next photo has none, and says nothing about it.
+      await tester.fling(find.byType(PageView).last, const Offset(-300, 0), 2000);
+      await tester.pumpAndSettle(const Duration(milliseconds: 300));
+      expect(glow, findsNothing);
+      expect(find.byTooltip('HDR is on'), findsNothing);
+      await tester.fling(find.byType(PageView).last, const Offset(300, 0), 2000);
+      await tester.pumpAndSettle(const Duration(milliseconds: 300));
+      expect(glow, findsOneWidget);
+
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 30));
+      expect(glow, findsNothing);
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('pictures keep loading during a fast scroll', (tester) async {
       final one = sampleLibrary().firstWhere((m) => m['mediaType'] == 'image');
       await db.mediaLibraryDao.upsertMediaBatch([

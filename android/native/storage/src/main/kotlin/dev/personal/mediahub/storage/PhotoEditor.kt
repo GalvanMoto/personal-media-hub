@@ -10,9 +10,12 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.ColorSpace
+import android.graphics.Gainmap
 import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.Shader
@@ -25,6 +28,8 @@ import androidx.exifinterface.media.ExifInterface
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.ln
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
@@ -61,6 +66,22 @@ fun cropPixels(width: Int, height: Int, spec: PhotoEditSpec): IntArray {
     return intArrayOf(left, top, w, h)
 }
 
+private val gainMapMarks = listOf("hdrgm:Version", "urn:iso:std:iso:ts:21496").map { it.toByteArray() }
+
+/** Whether the first [length] bytes of a photo say that it has an HDR gain map. */
+fun hasGainMapMark(head: ByteArray, length: Int): Boolean = gainMapMarks.any { mark ->
+    (0..length - mark.size).any { at -> mark.indices.all { head[at + it] == mark[it] } }
+}
+
+/** The number, 0 to 255, that means "no brighter than normal" in a gain map. */
+fun neutralGain(ratioMin: Float, ratioMax: Float, gamma: Float): Int {
+    val low = ln(ratioMin)
+    val high = ln(ratioMax)
+    if (high <= low) return 0
+    val part = ((0f - low) / (high - low)).coerceIn(0f, 1f)
+    return (part.pow(gamma) * 255).roundToInt()
+}
+
 /** How much a photo has to grow to fill its frame when turned by [degrees]. */
 fun coverScale(width: Int, height: Int, degrees: Double): Double {
     val angle = Math.toRadians(abs(degrees))
@@ -93,7 +114,12 @@ class PhotoEditor(private val context: Context) {
         val result = try {
             spec.ontoPhoto?.let { cover(Canvas(photo), it, photo.width, photo.height) }
             if (spec.tone.isNotEmpty()) applyTone(photo, PhotoTone(spec.tone))
-            render(photo, spec)
+            render(photo, spec).also {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    // A copy without the glow is better than none.
+                    runCatching { photo.gainmap?.let { map -> it.gainmap = moveGainMap(map, photo, it, spec) } }
+                }
+            }
         } finally {
             photo.recycle()
         }
@@ -105,9 +131,15 @@ class PhotoEditor(private val context: Context) {
     }
 
     /** Lays a see-through picture over the whole canvas. */
-    private fun cover(canvas: Canvas, png: ByteArray, width: Int, height: Int) {
+    private fun cover(
+        canvas: Canvas,
+        png: ByteArray,
+        width: Int,
+        height: Int,
+        paint: Paint = Paint(Paint.FILTER_BITMAP_FLAG),
+    ) {
         val layer = checkNotNull(BitmapFactory.decodeByteArray(png, 0, png.size)) { "Unreadable layer" }
-        canvas.drawBitmap(layer, null, Rect(0, 0, width, height), Paint(Paint.FILTER_BITMAP_FLAG))
+        canvas.drawBitmap(layer, null, Rect(0, 0, width, height), paint)
         layer.recycle()
     }
 
@@ -145,13 +177,7 @@ class PhotoEditor(private val context: Context) {
         canvas.translate(marginL.toFloat(), marginT.toFloat())
         canvas.clipRect(0, 0, width, height)
         canvas.save()
-        canvas.translate(-left.toFloat(), -top.toFloat())
-        canvas.translate(turnedW / 2f, turnedH / 2f)
-        canvas.rotate(spec.straighten.toFloat())
-        val grow = coverScale(turnedW, turnedH, spec.straighten).toFloat()
-        canvas.scale(if (spec.mirrored) -grow else grow, grow)
-        canvas.rotate(spec.turns * 90f)
-        canvas.translate(-photo.width / 2f, -photo.height / 2f)
+        place(canvas, photo.width, photo.height, spec, left, top)
         val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
             colorFilter = ColorMatrixColorFilter(FloatArray(20) { spec.matrix[it].toFloat() })
         }
@@ -188,6 +214,85 @@ class PhotoEditor(private val context: Context) {
         canvas.restore()
         spec.overPhoto?.let { cover(canvas, it, outerW, outerH) }
         return result
+    }
+
+    /** Moves the canvas so that a photo drawn at its corner lands where it is shown. */
+    private fun place(canvas: Canvas, photoW: Int, photoH: Int, spec: PhotoEditSpec, left: Int, top: Int) {
+        val sideways = spec.turns % 2 != 0
+        val turnedW = if (sideways) photoH else photoW
+        val turnedH = if (sideways) photoW else photoH
+        canvas.translate(-left.toFloat(), -top.toFloat())
+        canvas.translate(turnedW / 2f, turnedH / 2f)
+        canvas.rotate(spec.straighten.toFloat())
+        val grow = coverScale(turnedW, turnedH, spec.straighten).toFloat()
+        canvas.scale(if (spec.mirrored) -grow else grow, grow)
+        canvas.rotate(spec.turns * 90f)
+        canvas.translate(-photoW / 2f, -photoH / 2f)
+    }
+
+    /**
+     * The photo's gain map, turned and cropped with it, so an edited copy glows in the same
+     * places. Whatever was blurred, hidden or drawn over does not glow: its shape would
+     * otherwise still be in the file.
+     */
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    private fun moveGainMap(map: Gainmap, photo: Bitmap, result: Bitmap, spec: PhotoEditSpec): Gainmap {
+        val contents = map.gainmapContents
+        val source = if (contents.config == Bitmap.Config.HARDWARE) {
+            contents.copy(Bitmap.Config.ARGB_8888, false)
+        } else {
+            contents
+        }
+        val ratioMin = map.ratioMin
+        val ratioMax = map.ratioMax
+        val gamma = map.gamma
+        val (r, g, b) = List(3) { neutralGain(ratioMin[it], ratioMax[it], gamma[it]) }
+        val neutral = Color.rgb(r, g, b)
+        val hide = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+            colorFilter = PorterDuffColorFilter(neutral, PorterDuff.Mode.SRC_IN)
+        }
+        val onPhoto = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        Canvas(onPhoto).apply {
+            // Drawn through white, a map with only brightness becomes gray on black.
+            drawColor(Color.BLACK)
+            drawBitmap(source, 0f, 0f, Paint().apply { color = Color.WHITE })
+            spec.ontoPhoto?.let { cover(this, it, source.width, source.height, hide) }
+        }
+
+        val scale = source.width.toFloat() / photo.width
+        val width = (result.width * scale).roundToInt().coerceAtLeast(1)
+        val height = (result.height * scale).roundToInt().coerceAtLeast(1)
+        val moved = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val sideways = spec.turns % 2 != 0
+        val (left, top, w, h) = cropPixels(
+            if (sideways) photo.height else photo.width,
+            if (sideways) photo.width else photo.height,
+            spec,
+        )
+        val side = minOf(w, h)
+        val marginL = (spec.frame[0] * side).roundToInt()
+        val marginT = (spec.frame[1] * side).roundToInt()
+        Canvas(moved).apply {
+            drawColor(neutral)
+            save()
+            scale(width.toFloat() / result.width, height.toFloat() / result.height)
+            translate(marginL.toFloat(), marginT.toFloat())
+            clipRect(0, 0, w, h)
+            place(this, photo.width, photo.height, spec, left, top)
+            drawBitmap(onPhoto, null, Rect(0, 0, photo.width, photo.height), Paint(Paint.FILTER_BITMAP_FLAG))
+            restore()
+            spec.overPhoto?.let { cover(this, it, width, height, hide) }
+        }
+        onPhoto.recycle()
+        return Gainmap(moved).also {
+            it.setRatioMin(ratioMin[0], ratioMin[1], ratioMin[2])
+            it.setRatioMax(ratioMax[0], ratioMax[1], ratioMax[2])
+            it.setGamma(gamma[0], gamma[1], gamma[2])
+            map.epsilonSdr.let { e -> it.setEpsilonSdr(e[0], e[1], e[2]) }
+            map.epsilonHdr.let { e -> it.setEpsilonHdr(e[0], e[1], e[2]) }
+            it.displayRatioForFullHdr = map.displayRatioForFullHdr
+            it.minDisplayRatioForHdrTransition = map.minDisplayRatioForHdrTransition
+        }
     }
 
     private fun noise(): Bitmap {

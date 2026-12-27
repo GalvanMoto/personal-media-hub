@@ -230,6 +230,10 @@ abstract class MediaLibraryHostApi {
   @asyncCallback
   String savePhotoCopy(String contentUri, PhotoEditDto edit);
 
+  /// Whether the photo has parts that can glow brighter, and this screen can show them.
+  @asyncCallback
+  bool isHdrPhoto(String contentUri);
+
   @asyncCallback
   List<FaceBoxDto> findFaces(String contentUri);
 

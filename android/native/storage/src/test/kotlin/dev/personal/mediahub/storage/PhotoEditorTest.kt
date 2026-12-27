@@ -52,4 +52,23 @@ class PhotoEditorTest {
         assertEquals(70.0 / 400, box.width, 1e-6)
         assertEquals(104.0 / 300, box.height, 1e-6)
     }
+
+    @Test
+    fun `an HDR photo is known by its first bytes`() {
+        val head = ByteArray(500) { it.toByte() }
+        assertTrue(!hasGainMapMark(head, head.size))
+        "hdrgm:Version".toByteArray().copyInto(head, 487)
+        assertTrue(hasGainMapMark(head, 500))
+        // Not beyond what was read, and never past a very short file.
+        assertTrue(!hasGainMapMark(head, 499))
+        assertTrue(!hasGainMapMark(ByteArray(3), 3))
+    }
+
+    @Test
+    fun `no extra brightness is the right number in every gain map`() {
+        assertEquals(0, neutralGain(1f, 3.7f, 1f))
+        assertEquals(128, neutralGain(0.5f, 2f, 1f))
+        assertEquals(64, neutralGain(0.5f, 2f, 2f))
+        assertEquals(0, neutralGain(1f, 1f, 1f))
+    }
 }

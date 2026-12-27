@@ -236,6 +236,13 @@ class MediaLibraryHostApiImpl(
         }
     }
 
+    override fun isHdrPhoto(contentUri: String, callback: (Result<Boolean>) -> Unit) {
+        workerExecutor.execute {
+            val hdr = HdrPhotos.canShow(context) && HdrPhotos.hasGainMap(context, contentUri)
+            mainHandler.post { callback(Result.success(hdr)) }
+        }
+    }
+
     override fun savePhotoCopy(
         contentUri: String,
         edit: PhotoEditDto,

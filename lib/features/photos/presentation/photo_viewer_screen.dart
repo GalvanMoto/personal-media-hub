@@ -68,6 +68,16 @@ Matrix4 keepPhotoInView(Matrix4 transform, Size screen, double aspect) {
     ..setEntry(1, 3, y);
 }
 
+/// Whether photos that can glow do so. On again when the app is next opened.
+final hdrPhotosProvider = NotifierProvider<HdrPhotos, bool>(HdrPhotos.new);
+
+class HdrPhotos extends Notifier<bool> {
+  @override
+  bool build() => true;
+
+  void toggle() => state = !state;
+}
+
 /// Full-screen photos: swipe between them, pinch or double-tap to zoom, tap for nothing
 /// but the photo, pull down to go back and up for its details.
 class PhotoViewerScreen extends ConsumerStatefulWidget {
@@ -95,6 +105,9 @@ class _PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen>
   late final AnimationController _pull = AnimationController.unbounded(vsync: this, value: 0);
 
   final Set<String> _deleted = <String>{};
+
+  /// Photos found to have HDR.
+  final Set<String> _hdr = <String>{};
 
   @override
   void initState() {
@@ -315,6 +328,7 @@ class _PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen>
                       heroTag: i == _index ? '${widget.args.heroPrefix}-${_items[i].id}' : null,
                       onTap: _toggleControls,
                       onEdgeSwipe: _step,
+                      onHdr: () => setState(() => _hdr.add(_items[i].id)),
                       onZoomChanged: (zoomed) {
                         if (zoomed != _zoomed) setState(() => _zoomed = zoomed);
                       },
@@ -356,6 +370,18 @@ class _PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen>
                               ),
                             ),
                           const Spacer(),
+                          if (_hdr.contains(file.id)) ...[
+                            _GlassButton(
+                              icon: ref.watch(hdrPhotosProvider)
+                                  ? Icons.hdr_on_rounded
+                                  : Icons.hdr_off_rounded,
+                              tooltip: ref.watch(hdrPhotosProvider)
+                                  ? 'HDR is on'
+                                  : 'HDR is off',
+                              onPressed: ref.read(hdrPhotosProvider.notifier).toggle,
+                            ),
+                            const SizedBox(width: AppSpacing.xs),
+                          ],
                           _GlassButton(
                             icon: Icons.info_outline_rounded,
                             tooltip: 'Details',
@@ -458,6 +484,7 @@ class _ZoomablePhoto extends ConsumerStatefulWidget {
     required this.onTap,
     required this.onZoomChanged,
     required this.onEdgeSwipe,
+    required this.onHdr,
     super.key,
   });
 
@@ -468,6 +495,9 @@ class _ZoomablePhoto extends ConsumerStatefulWidget {
 
   /// Swiped on while already at the side of a zoomed photo: -1 for back, 1 for next.
   final ValueChanged<int> onEdgeSwipe;
+
+  /// The photo turned out to have HDR.
+  final VoidCallback onHdr;
 
   @override
   ConsumerState<_ZoomablePhoto> createState() => _ZoomablePhotoState();
@@ -489,6 +519,8 @@ class _ZoomablePhotoState extends ConsumerState<_ZoomablePhoto>
   String? _sharpPath;
   bool _finished = false;
   bool _detailAsked = false;
+  bool _hdr = false;
+  Timer? _hdrLater;
 
   bool get _current => widget.heroTag != null;
   double get _scale => _transform.value.getMaxScaleOnAxis();
@@ -501,6 +533,24 @@ class _ZoomablePhotoState extends ConsumerState<_ZoomablePhoto>
     _curve = CurvedAnimation(parent: _animation, curve: AppMotion.standard);
     _transform.addListener(_zoomChanged);
     unawaited(_load(_previewEdge));
+    if (_current) _findHdr();
+  }
+
+  /// Waits for the swipe to end, so photos flown past cost nothing.
+  void _findHdr() {
+    _hdrLater?.cancel();
+    if (_hdr) return;
+    _hdrLater = Timer(const Duration(milliseconds: 250), () async {
+      final bool hdr;
+      try {
+        hdr = await ref.read(systemPlatformServiceProvider).isHdrPhoto(widget.file.contentUri);
+      } on PlatformException {
+        return; // The normal photo is there.
+      }
+      if (!hdr || !mounted) return;
+      setState(() => _hdr = true);
+      widget.onHdr();
+    });
   }
 
   @override
@@ -510,11 +560,15 @@ class _ZoomablePhotoState extends ConsumerState<_ZoomablePhoto>
     if (oldWidget.heroTag != null && !_current) {
       _animation.stop();
       _transform.value = Matrix4.identity();
+      _hdrLater?.cancel();
+    } else if (oldWidget.heroTag == null && _current) {
+      _findHdr();
     }
   }
 
   @override
   void dispose() {
+    _hdrLater?.cancel();
     _curve.dispose();
     _animation.dispose();
     _transform.dispose();
@@ -614,6 +668,23 @@ class _ZoomablePhotoState extends ConsumerState<_ZoomablePhoto>
     if (speed.dx < 0 && _atRight) widget.onEdgeSwipe(1);
   }
 
+  /// Only while this page stands still on top: Android's view cannot take part in the
+  /// flight back to the gallery, and the editor compares colours in normal light.
+  Widget _glow(BuildContext context) {
+    final route = ModalRoute.of(context);
+    final coming = route?.animation, covered = route?.secondaryAnimation;
+    return IgnorePointer(
+      child: AnimatedBuilder(
+        animation: Listenable.merge([coming, covered]),
+        builder: (context, child) =>
+            (coming?.isCompleted ?? true) && (covered?.isDismissed ?? true)
+                ? child!
+                : const SizedBox.shrink(),
+        child: ref.read(systemPlatformServiceProvider).hdrPhoto(widget.file.contentUri),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     // Whatever size the gallery had is on screen at once.
@@ -659,7 +730,13 @@ class _ZoomablePhotoState extends ConsumerState<_ZoomablePhoto>
         maxScale: 8,
         onInteractionStart: _touched,
         onInteractionEnd: _released,
-        child: SizedBox.expand(child: tag == null ? content : Hero(tag: tag, child: content)),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (tag == null) content else Hero(tag: tag, child: content),
+            if (_hdr && _current && ref.watch(hdrPhotosProvider)) _glow(context),
+          ],
+        ),
       ),
     );
   }

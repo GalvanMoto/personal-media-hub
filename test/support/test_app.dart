@@ -189,6 +189,15 @@ class TestPlatform implements SystemPlatformService {
     return '$contentUri-copy';
   }
 
+  /// Photos that can glow.
+  final Set<String> hdrPhotos = <String>{};
+
+  @override
+  Future<bool> isHdrPhoto(String contentUri) async => hdrPhotos.contains(contentUri);
+
+  @override
+  Widget hdrPhoto(String contentUri) => SizedBox.expand(key: ValueKey<String>('hdr $contentUri'));
+
   @override
   Future<List<FaceBoxDto>> findFaces(String contentUri) async => faces;
 
