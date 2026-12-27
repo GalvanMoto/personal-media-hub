@@ -214,6 +214,34 @@ void main() {
       expect(find.text('Add to favorites'), findsOneWidget);
     });
 
+    testWidgets('pictures keep loading during a fast scroll', (tester) async {
+      final one = sampleLibrary().firstWhere((m) => m['mediaType'] == 'image');
+      await db.mediaLibraryDao.upsertMediaBatch([
+        for (var i = 0; i < 380; i++)
+          {...one, 'contentUri': 'content://media/image/$i', 'displayName': 'photo $i.jpg'},
+      ]);
+      await pumpApp(
+        tester,
+        db: db,
+        platform: TestPlatform(
+          permissions: mediaPermissions(PermissionStatusDto.granted),
+          thumbnailFor: (uri) => '/nowhere/${uri.hashCode}.jpg',
+        ),
+      );
+      await tester.tap(find.byTooltip('Photos'));
+      await tester.pumpAndSettle();
+      final before = imageCache.pendingImageCount;
+      final list = find.byType(CustomScrollView).hitTestable();
+      await tester.fling(list, const Offset(0, -600), 9000);
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      final tile = tester.element(find.byType(RealThumbnail).last);
+      expect(Scrollable.recommendDeferredLoadingForContext(tile), isTrue);
+      expect(imageCache.pendingImageCount, greaterThan(before + 20));
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('small pictures are looked up for the whole page, once', (tester) async {
       await db.mediaLibraryDao.upsertMediaBatch(sampleLibrary());
       final platform = TestPlatform(

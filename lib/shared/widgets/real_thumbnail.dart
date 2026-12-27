@@ -49,6 +49,7 @@ class _RealThumbnailState extends ConsumerState<RealThumbnail> {
   /// Already on screen, so a sharper version replaces it without fading in again.
   bool _shown = false;
   Timer? _later;
+  String? _started;
 
   @override
   void dispose() {
@@ -68,6 +69,14 @@ class _RealThumbnailState extends ConsumerState<RealThumbnail> {
       if (mounted) setState(() {});
     });
     return true;
+  }
+
+  /// Flutter's [Image] loads nothing during a fast scroll unless it is loading already, so
+  /// it is started here. These pictures are small enough to keep up.
+  void _loadWhileScrolling(ImageProvider picture, String path) {
+    if (_started == path || !Scrollable.recommendDeferredLoadingForContext(context)) return;
+    _started = path;
+    unawaited(precacheImage(picture, context, onError: (_, _) {}));
   }
 
   @override
@@ -92,37 +101,43 @@ class _RealThumbnailState extends ConsumerState<RealThumbnail> {
       edgePx: edge,
     );
     final fliesPast = _fliesPast(request);
-    final loaded = ref.watch(
-      thumbnailPathProvider(
-        fliesPast
-            ? ThumbnailRequest(
-                contentUri: widget.contentUri,
-                mediaType: widget.mediaType,
-                edgePx: RealThumbnail._edges.first,
-              )
-            : request,
-      ),
-    );
+    final ready = ref.read(shownThumbnailsProvider).pathFor(widget.contentUri);
+    final loaded = fliesPast && ready != null
+        ? const AsyncLoading<String?>()
+        : ref.watch(
+            thumbnailPathProvider(
+              fliesPast
+                  ? ThumbnailRequest(
+                      contentUri: widget.contentUri,
+                      mediaType: widget.mediaType,
+                      edgePx: RealThumbnail._edges.first,
+                    )
+                  : request,
+            ),
+          );
     final surfaces = context.surfaces;
-    final path =
-        loaded.asData?.value ?? ref.read(shownThumbnailsProvider).pathFor(widget.contentUri);
+    final path = loaded.asData?.value ?? ready;
+    // Android may hand out a larger picture than asked for. Never keep more of it in
+    // memory than the tile can show.
+    final picture = path == null || path.isEmpty
+        ? null
+        : ResizeImage(
+            FileImage(File(path)),
+            width: edge,
+            height: edge,
+            policy: ResizeImagePolicy.fit,
+          );
+    if (picture != null) _loadWhileScrolling(picture, path!);
     final icon = Center(
       child: Icon(widget.fallbackIcon, size: widget.iconSize, color: surfaces.textTertiary),
     );
 
     final content = ColoredBox(
       color: surfaces.surfaceHigh,
-      child: path == null || path.isEmpty
+      child: picture == null
           ? (loaded.isLoading ? const SizedBox.expand() : icon)
           : Image(
-              // Android may hand out a larger picture than asked for. Never keep more
-              // of it in memory than the tile can show.
-              image: ResizeImage(
-                FileImage(File(path)),
-                width: edge,
-                height: edge,
-                policy: ResizeImagePolicy.fit,
-              ),
+              image: picture,
               fit: BoxFit.cover,
               width: double.infinity,
               height: double.infinity,
