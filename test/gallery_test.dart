@@ -132,7 +132,7 @@ void main() {
     testWidgets('spreading two fingers enlarges the photos, and that is remembered',
         (tester) async {
       await start(tester, 'Photos');
-      const uri = 'content://media/image/10';
+      const uri = 'content://media/image/1';
       final before = tester.getRect(thumb(uri));
       await pinch(tester, before.center, 1.4);
 
@@ -150,7 +150,7 @@ void main() {
 
     testWidgets('pinching shrinks the photos and scrolling still works', (tester) async {
       await start(tester, 'Photos');
-      const uri = 'content://media/image/10';
+      const uri = 'content://media/image/1';
       await pinch(tester, tester.getCenter(thumb(uri)), 0.4);
       expect(tester.getSize(thumb('content://media/image/1')).height, closeTo(56, 14));
 
