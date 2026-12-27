@@ -24,7 +24,7 @@ All notable changes are recorded here (Keep a Changelog format).
 - Every list stretches past its ends and springs back.
 - Pages slide in over the previous one, which drifts aside and dims, and follow the finger during Android's back gesture. Tabs fade into each other. Thumbnails fade in.
 - Android's back gesture now reaches the app while the finger moves (`MainActivity` is a `FlutterActivity`), not only once it lifts.
-  Not yet seen working on a phone: on the ColorOS 17 test phone the system sent only the start and end of the swipe. Its "Swipe animations (beta)" settings were off, which is the likely reason. The page then slides away when the finger lifts.
+  On the ColorOS 17 test phone the page still moves only when the finger lifts: the system sends the app the start and end of the swipe but almost none of the movement between, even with both "Swipe animations (beta)" settings on. It animates whole screens itself, not pages inside an app.
 - All of it stops when Animations is off in the app or in Android.
 
 ### Fixes from testing on the OPPO (2026-12-27)
