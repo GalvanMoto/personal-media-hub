@@ -22,7 +22,7 @@ All notable changes are recorded here (Keep a Changelog format).
 - Glass lets the colours behind it glow through, with light along the top edge.
 - Content runs on beneath the title bar and softens gradually instead of stopping at a line.
 - Every list stretches past its ends and springs back.
-- Pages slide in over the previous one, which drifts aside and dims, and follow the finger during Android's back gesture. Tabs cross-fade. Thumbnails fade in.
+- Pages slide in over the previous one, which drifts aside and dims, and follow the finger during Android's back gesture. Tabs fade into each other. Thumbnails fade in.
 - All of it stops when Animations is off in the app or in Android.
 
 ### Fixes from testing on the OPPO (2026-12-27)

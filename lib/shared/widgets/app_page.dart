@@ -4,7 +4,6 @@ import 'dart:ui' show lerpDouble;
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_spacing.dart';
-import '../../core/theme/app_theme.dart';
 import 'glass.dart';
 
 /// Measurements a page hands to its content so every screen adapts the same way.

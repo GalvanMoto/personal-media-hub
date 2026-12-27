@@ -236,6 +236,9 @@ class _TabStripState extends State<_TabStrip> with SingleTickerProviderStateMixi
   late final AnimationController _marker =
       AnimationController.unbounded(vsync: this, value: widget.selectedIndex.toDouble());
 
+  /// Chases the finger during a slide.
+  FollowSimulation? _following;
+
   bool _pressed = false;
 
   /// The tab under a sliding finger.
@@ -250,7 +253,7 @@ class _TabStripState extends State<_TabStrip> with SingleTickerProviderStateMixi
   void didUpdateWidget(_TabStrip oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.selectedIndex != widget.selectedIndex && _hovered == null) {
-      _moveTo(widget.selectedIndex.toDouble(), AppMotion.settle);
+      _settleAt(widget.selectedIndex.toDouble());
     }
   }
 
@@ -260,14 +263,35 @@ class _TabStripState extends State<_TabStrip> with SingleTickerProviderStateMixi
     super.dispose();
   }
 
-  void _moveTo(double target, SpringDescription spring) {
+  void _settleAt(double target) {
+    _following = null;
     if (MediaQuery.disableAnimationsOf(context)) {
       _marker.value = target;
       return;
     }
     unawaited(
-      _marker.animateWith(SpringSimulation(spring, _marker.value, target, _marker.velocity)),
+      _marker.animateWith(
+        SpringSimulation(AppMotion.settle, _marker.value, target, _marker.velocity),
+      ),
     );
+  }
+
+  void _follow(double target) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _marker.value = target;
+      return;
+    }
+    final running = _following;
+    if (running != null) {
+      running.target = target;
+      return;
+    }
+    final simulation = _following = FollowSimulation(
+      position: _marker.value,
+      velocity: _marker.velocity,
+      target: target,
+    );
+    unawaited(_marker.animateWith(simulation));
   }
 
   void _press(bool value) {
@@ -287,7 +311,7 @@ class _TabStripState extends State<_TabStrip> with SingleTickerProviderStateMixi
       _hovered = hovered;
       _lean = ((along / extent) * 2 - 1).clamp(-1.0, 1.0);
     });
-    _moveTo(at.clamp(-0.12, last + 0.12), AppMotion.follow);
+    _follow(at.clamp(-0.12, last + 0.12));
   }
 
   void _release({required bool choose}) {
@@ -298,7 +322,7 @@ class _TabStripState extends State<_TabStrip> with SingleTickerProviderStateMixi
       _hovered = null;
       _lean = 0;
     });
-    _moveTo(target.toDouble(), AppMotion.settle);
+    _settleAt(target.toDouble());
     if (target != widget.selectedIndex) widget.onSelected(target);
   }
 

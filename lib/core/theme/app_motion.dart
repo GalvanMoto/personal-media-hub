@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 
 /// Shared timings and springs. Things you touch answer with a little bounce; whole
 /// pages move without overshoot. Everything collapses to an instant change when
@@ -21,12 +24,50 @@ abstract final class AppMotion {
   static final SpringDescription settle =
       SpringDescription.withDampingRatio(mass: 1, stiffness: 340, ratio: 0.7);
 
-  /// Keeps up with a finger without wobbling.
-  static final SpringDescription follow =
-      SpringDescription.withDampingRatio(mass: 1, stiffness: 900, ratio: 0.95);
-
   static Duration effective(BuildContext context, Duration duration) =>
       MediaQuery.disableAnimationsOf(context) ? Duration.zero : duration;
+}
+
+/// A spring whose end can be moved while it runs. Starting a new simulation for every
+/// touch update would never get going, because each one begins at time zero.
+class FollowSimulation extends Simulation {
+  FollowSimulation({required double position, required double velocity, required this.target})
+      : _position = position,
+        _velocity = velocity;
+
+  static const double _stiffness = 900;
+  static const double _damping = 57;
+  static const double _step = 1 / 240;
+
+  double target;
+  double _position;
+  double _velocity;
+  double _time = 0;
+
+  void _advance(double time) {
+    while (_time < time) {
+      final dt = math.min(_step, time - _time);
+      _velocity += ((target - _position) * _stiffness - _velocity * _damping) * dt;
+      _position += _velocity * dt;
+      _time += dt;
+    }
+  }
+
+  @override
+  double x(double time) {
+    _advance(time);
+    return _position;
+  }
+
+  @override
+  double dx(double time) {
+    _advance(time);
+    return _velocity;
+  }
+
+  /// Runs until it is replaced, which happens when the finger lifts.
+  @override
+  bool isDone(double time) => false;
 }
 
 /// Lists stretch past their ends and spring back, as they do across ColorOS.

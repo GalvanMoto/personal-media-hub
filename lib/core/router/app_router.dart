@@ -33,6 +33,11 @@ CustomTransitionPage<void> _fadePage({required GoRouterState state, required Wid
                 ),
     );
 
+/// Named outright, because the router only picks this page type by itself when it
+/// recognises the kind of app it is in. The movement comes from the theme.
+MaterialPage<void> _page(GoRouterState state, Widget child) =>
+    MaterialPage<void>(key: state.pageKey, child: child);
+
 final appRouterProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: AppRoutes.home,
@@ -40,9 +45,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       StatefulShellRoute(
         navigatorContainerBuilder: (_, navigationShell, children) =>
             TabSwitcher(index: navigationShell.currentIndex, children: children),
-        builder: (context, state, navigationShell) {
-          return AppShell(navigationShell: navigationShell);
-        },
+        pageBuilder: (_, state, navigationShell) =>
+            _page(state, AppShell(navigationShell: navigationShell)),
         branches: [
           StatefulShellBranch(
             routes: [
@@ -73,7 +77,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: AppRoutes.search,
-        builder: (_, _) => const GlobalSearchScreen(),
+        pageBuilder: (_, state) => _page(state, const GlobalSearchScreen()),
       ),
       GoRoute(
         path: AppRoutes.photoViewer,
@@ -93,39 +97,39 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: AppRoutes.settings,
-        builder: (_, _) => const SettingsScreen(),
+        pageBuilder: (_, state) => _page(state, const SettingsScreen()),
       ),
       GoRoute(
         path: AppRoutes.settingsPermissions,
-        builder: (_, _) => const PermissionsScreen(),
+        pageBuilder: (_, state) => _page(state, const PermissionsScreen()),
       ),
       GoRoute(
         path: AppRoutes.settingsColorOs,
-        builder: (_, _) => const ColorOsGuidanceScreen(),
+        pageBuilder: (_, state) => _page(state, const ColorOsGuidanceScreen()),
       ),
       GoRoute(
         path: AppRoutes.settingsLibrary,
-        builder: (_, _) => const LibrarySettingsScreen(),
+        pageBuilder: (_, state) => _page(state, const LibrarySettingsScreen()),
       ),
       GoRoute(
         path: AppRoutes.settingsCloud,
-        builder: (_, _) => const CloudSettingsScreen(),
+        pageBuilder: (_, state) => _page(state, const CloudSettingsScreen()),
       ),
       GoRoute(
         path: AppRoutes.settingsStorage,
-        builder: (_, _) => const StorageSettingsScreen(),
+        pageBuilder: (_, state) => _page(state, const StorageSettingsScreen()),
       ),
       GoRoute(
         path: AppRoutes.settingsDuplicates,
-        builder: (_, _) => const DuplicatesScreen(),
+        pageBuilder: (_, state) => _page(state, const DuplicatesScreen()),
       ),
       GoRoute(
         path: AppRoutes.settingsDiagnostics,
-        builder: (_, _) => const DeviceDiagnosticsScreen(),
+        pageBuilder: (_, state) => _page(state, const DeviceDiagnosticsScreen()),
       ),
       GoRoute(
         path: AppRoutes.settingsAbout,
-        builder: (_, _) => const AboutSettingsScreen(),
+        pageBuilder: (_, state) => _page(state, const AboutSettingsScreen()),
       ),
     ],
   );

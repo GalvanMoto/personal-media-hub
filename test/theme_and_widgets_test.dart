@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:personal_media_hub/core/theme/app_colors.dart';
+import 'package:personal_media_hub/core/theme/app_motion.dart';
 import 'package:personal_media_hub/core/theme/app_theme.dart';
 import 'package:personal_media_hub/shared/widgets/app_empty_state.dart';
 import 'package:personal_media_hub/shared/widgets/app_group.dart';
@@ -60,6 +61,17 @@ void main() {
     final arrow = tester.getRect(find.byIcon(Icons.chevron_right_rounded));
     expect(row.right - arrow.right, 16);
     expect(arrow.left - tester.getRect(find.text('Home')).right, lessThan(8));
+  });
+
+  test('a followed marker keeps moving while its target changes every frame', () {
+    final follow = FollowSimulation(position: 0, velocity: 0, target: 0);
+    for (var frame = 1; frame <= 12; frame++) {
+      follow.target = frame / 4;
+      follow.x(frame / 60);
+    }
+    expect(follow.x(12 / 60), greaterThan(2));
+    expect(follow.x(1), closeTo(3, 0.01));
+    expect(follow.dx(1), closeTo(0, 0.01));
   });
 
   testWidgets('AppEmptyState renders title, description, and optional action', (tester) async {

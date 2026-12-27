@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../core/theme/app_motion.dart';
 
-/// Keeps every tab alive and cross-fades between them. The new tab drifts in from the
-/// side its button is on.
+/// Keeps every tab alive and fades between them. The old tab is nearly gone before the
+/// new one drifts in from the side its button is on, so two pages never read at once.
 class TabSwitcher extends StatefulWidget {
   const TabSwitcher({required this.index, required this.children, super.key});
 
@@ -20,9 +20,9 @@ class _TabSwitcherState extends State<TabSwitcher> with SingleTickerProviderStat
   late final AnimationController _controller =
       AnimationController(vsync: this, duration: AppMotion.medium, value: 1);
   late final CurvedAnimation _arrive =
-      CurvedAnimation(parent: _controller, curve: const Interval(0.1, 1, curve: AppMotion.page));
+      CurvedAnimation(parent: _controller, curve: const Interval(0.22, 1, curve: Curves.easeOutCubic));
   late final CurvedAnimation _leave =
-      CurvedAnimation(parent: _controller, curve: const Interval(0, 0.5, curve: Curves.easeOut));
+      CurvedAnimation(parent: _controller, curve: const Interval(0, 0.3));
   late int _previous = widget.index;
 
   @override
