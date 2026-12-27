@@ -3,6 +3,10 @@ import 'dart:ui' show Offset, Rect, Size;
 
 import 'package:flutter/foundation.dart';
 
+import 'photo_extras.dart';
+
+export 'photo_extras.dart';
+
 /// Colour changes as rows of red, green, blue, alpha and offset (0 to 255). Flutter shows
 /// them and Android saves them from the same 20 numbers, so the copy looks like the preview.
 typedef ColorMatrix = List<double>;
@@ -269,9 +273,13 @@ final List<PhotoFilter> photoFilters = List.unmodifiable([
 enum Adjustment {
   light('Light'),
   contrast('Contrast'),
+  highlights('Highlights'),
+  shadows('Shadows'),
   color('Color'),
+  vibrance('Vibrance'),
   warmth('Warmth'),
   tint('Tint'),
+  sharpness('Sharpness'),
   fade('Fade', oneSided: true),
   corners('Corners', oneSided: true),
   grain('Grain', oneSided: true);
@@ -295,6 +303,16 @@ class PhotoEdit {
     this.crop = fullFrame,
     this.turns = 0,
     this.mirrored = false,
+    this.straighten = 0,
+    this.mix = const <ColorBand, BandShift>{},
+    this.blur,
+    this.strokes = const <Stroke>[],
+    this.texts = const <PhotoText>[],
+    this.leak,
+    this.leakStrength = 0.7,
+    this.dust = false,
+    this.stamp,
+    this.frame = PhotoFrame.none,
   });
 
   final PhotoFilter? filter;
@@ -311,6 +329,46 @@ class PhotoEdit {
   final int turns;
   final bool mirrored;
 
+  /// Degrees clockwise as seen on screen. The photo grows just enough to fill its frame.
+  final double straighten;
+  final Map<ColorBand, BandShift> mix;
+  final PhotoBlur? blur;
+  final List<Stroke> strokes;
+  final List<PhotoText> texts;
+  final LightLeak? leak;
+  final double leakStrength;
+  final bool dust;
+
+  /// Date printed in the corner.
+  final String? stamp;
+  final PhotoFrame frame;
+
+  /// What the shader and PhotoTone.kt work with: highlights, shadows, vibrance, sharpness,
+  /// then hue, saturation and light of every colour. Empty when there is nothing to do.
+  List<double> get tone {
+    final result = [
+      valueOf(Adjustment.highlights),
+      valueOf(Adjustment.shadows),
+      valueOf(Adjustment.vibrance),
+      valueOf(Adjustment.sharpness),
+      for (final band in ColorBand.values) ...[
+        mix[band]?.hue ?? 0,
+        mix[band]?.saturation ?? 0,
+        mix[band]?.light ?? 0,
+      ],
+    ];
+    return result.every((v) => v == 0) ? const [] : result;
+  }
+
+  /// Something is drawn on top of the photo.
+  bool get hasOverlay =>
+      strokes.any((s) => s.brush != Brush.hide) ||
+      texts.isNotEmpty ||
+      leak != null ||
+      dust ||
+      stamp != null ||
+      frame == PhotoFrame.film;
+
   double valueOf(Adjustment a) => adjustments[a] ?? 0;
 
   bool get isUnchanged =>
@@ -319,7 +377,16 @@ class PhotoEdit {
       adjustments.values.every((v) => v == 0) &&
       crop == fullFrame &&
       turns == 0 &&
-      !mirrored;
+      !mirrored &&
+      straighten == 0 &&
+      mix.values.every((m) => m.isNone) &&
+      blur == null &&
+      strokes.isEmpty &&
+      texts.isEmpty &&
+      leak == null &&
+      !dust &&
+      stamp == null &&
+      frame == PhotoFrame.none;
 
   double get vignette =>
       (valueOf(Adjustment.corners) + (filter?.vignette ?? 0) * strength).clamp(0.0, 1.0);
@@ -356,11 +423,26 @@ class PhotoEdit {
     return result;
   }
 
-  /// Size of the photo once turned, and once cropped too.
+  /// Size of the photo once turned, once cropped too, and with its frame.
   Size turnedSize(Size photo) => turns.isOdd ? photo.flipped : photo;
-  Size resultSize(Size photo) {
+  Size croppedSize(Size photo) {
     final turned = turnedSize(photo);
     return Size(turned.width * crop.width, turned.height * crop.height);
+  }
+
+  Size resultSize(Size photo) {
+    final cropped = croppedSize(photo);
+    final side = cropped.shortestSide;
+    return Size(
+      cropped.width + (frame.left + frame.right) * side,
+      cropped.height + (frame.top + frame.bottom) * side,
+    );
+  }
+
+  /// How much a photo of [aspect] has to grow to fill its frame when straightened.
+  double coverScale(double aspect) {
+    final angle = straighten.abs() * math.pi / 180;
+    return math.cos(angle) + math.max(aspect, 1 / aspect) * math.sin(angle);
   }
 
   PhotoEdit withFilter(PhotoFilter? value) => _copy(filter: () => value, strength: 1);
@@ -370,15 +452,49 @@ class PhotoEdit {
   PhotoEdit withAdjustment(Adjustment a, double value) =>
       _copy(adjustments: Map.unmodifiable({...adjustments, a: value}));
 
+  PhotoEdit withStraighten(double value) => _copy(straighten: value);
+  PhotoEdit withBand(ColorBand band, BandShift value) =>
+      _copy(mix: Map.unmodifiable({...mix, band: value}));
+  PhotoEdit withBlur(PhotoBlur? value) => _copy(blur: () => value);
+  PhotoEdit withStrokes(List<Stroke> value) => _copy(strokes: List.unmodifiable(value));
+  PhotoEdit withTexts(List<PhotoText> value) => _copy(texts: List.unmodifiable(value));
+  PhotoEdit withLeak(LightLeak? value) => _copy(leak: () => value);
+  PhotoEdit withLeakStrength(double value) => _copy(leakStrength: value);
+  PhotoEdit withDust(bool value) => _copy(dust: value);
+  PhotoEdit withStamp(String? value) => _copy(stamp: () => value);
+  PhotoEdit withFrame(PhotoFrame value) => _copy(frame: value);
+
+  /// Only where the photo is: what holding the preview compares with.
+  PhotoEdit get positionOnly => PhotoEdit(
+        crop: crop,
+        turns: turns,
+        mirrored: mirrored,
+        straighten: straighten,
+        frame: frame,
+      );
+
   /// A quarter turn clockwise as seen on screen. What was cropped stays cropped.
   PhotoEdit turned() => _copy(
         turns: (turns + (mirrored ? 3 : 1)) % 4,
         crop: Rect.fromLTWH(1 - crop.bottom, crop.left, crop.height, crop.width),
+        texts: [
+          for (final t in texts)
+            t.copyWith(
+              place: Offset(1 - t.place.dy, t.place.dx),
+              angle: t.angle + math.pi / 2,
+            ),
+        ],
       );
 
   PhotoEdit flipped() => _copy(
         mirrored: !mirrored,
         crop: Rect.fromLTWH(1 - crop.right, crop.top, crop.width, crop.height),
+        straighten: -straighten,
+        // Words move with the photo but stay readable.
+        texts: [
+          for (final t in texts)
+            t.copyWith(place: Offset(1 - t.place.dx, t.place.dy), angle: -t.angle),
+        ],
       );
 
   PhotoEdit _copy({
@@ -389,6 +505,16 @@ class PhotoEdit {
     Rect? crop,
     int? turns,
     bool? mirrored,
+    double? straighten,
+    Map<ColorBand, BandShift>? mix,
+    PhotoBlur? Function()? blur,
+    List<Stroke>? strokes,
+    List<PhotoText>? texts,
+    LightLeak? Function()? leak,
+    double? leakStrength,
+    bool? dust,
+    String? Function()? stamp,
+    PhotoFrame? frame,
   }) =>
       PhotoEdit(
         filter: filter == null ? this.filter : filter(),
@@ -398,18 +524,50 @@ class PhotoEdit {
         crop: crop ?? this.crop,
         turns: turns ?? this.turns,
         mirrored: mirrored ?? this.mirrored,
+        straighten: straighten ?? this.straighten,
+        mix: mix ?? this.mix,
+        blur: blur == null ? this.blur : blur(),
+        strokes: strokes ?? this.strokes,
+        texts: texts ?? this.texts,
+        leak: leak == null ? this.leak : leak(),
+        leakStrength: leakStrength ?? this.leakStrength,
+        dust: dust ?? this.dust,
+        stamp: stamp == null ? this.stamp : stamp(),
+        frame: frame ?? this.frame,
       );
 }
 
-/// A place in the photo, as fractions, moved to where it is after turning and mirroring.
-Rect placeAfterTurning(Rect r, PhotoEdit edit) {
+/// A place in the photo, as fractions, moved to where it is after turning, mirroring and
+/// straightening. [aspect] is the turned photo's width by height.
+Rect placeAfterTurning(Rect r, PhotoEdit edit, {double aspect = 1}) {
   var result = r;
   for (var i = 0; i < edit.turns; i++) {
     result = Rect.fromLTWH(1 - result.bottom, result.left, result.height, result.width);
   }
-  return edit.mirrored
-      ? Rect.fromLTWH(1 - result.right, result.top, result.width, result.height)
-      : result;
+  if (edit.mirrored) {
+    result = Rect.fromLTWH(1 - result.right, result.top, result.width, result.height);
+  }
+  if (edit.straighten == 0) return result;
+  final angle = edit.straighten * math.pi / 180, scale = edit.coverScale(aspect);
+  Offset moved(Offset p) {
+    final x = (p.dx - 0.5) * aspect * scale, y = (p.dy - 0.5) * scale;
+    return Offset(
+      (x * math.cos(angle) - y * math.sin(angle)) / aspect + 0.5,
+      x * math.sin(angle) + y * math.cos(angle) + 0.5,
+    );
+  }
+
+  final corners = [result.topLeft, result.topRight, result.bottomLeft, result.bottomRight]
+      .map(moved)
+      .toList();
+  double edge(double Function(Offset) of, double Function(double, double) pick) =>
+      corners.map(of).reduce(pick);
+  return Rect.fromLTRB(
+    edge((c) => c.dx, math.min),
+    edge((c) => c.dy, math.min),
+    edge((c) => c.dx, math.max),
+    edge((c) => c.dy, math.max),
+  );
 }
 
 /// The photo made small: red, green, blue and alpha of each point.
@@ -636,7 +794,7 @@ Offset _focus(Float64List weights, int w, int h, List<Rect> faces) {
   return sum <= 0 ? const Offset(0.5, 0.5) : Offset(x / sum / w, y / sum / h);
 }
 
-/// The small photo as it is shown after [edit] turned and mirrored it.
+/// The small photo as it is shown after [edit] turned, mirrored and straightened it.
 PhotoSample turnSample(PhotoSample photo, PhotoEdit edit) {
   final w = photo.width, h = photo.height;
   final sideways = edit.turns.isOdd;
@@ -655,7 +813,24 @@ PhotoSample turnSample(PhotoSample photo, PhotoEdit edit) {
       result.setRange((ty * nw + tx) * 4, (ty * nw + tx) * 4 + 4, photo.rgba, from);
     }
   }
-  return PhotoSample(width: nw, height: nh, rgba: result);
+  final turned = PhotoSample(width: nw, height: nh, rgba: result);
+  return edit.straighten == 0 ? turned : _straightenSample(turned, edit);
+}
+
+PhotoSample _straightenSample(PhotoSample photo, PhotoEdit edit) {
+  final w = photo.width, h = photo.height;
+  final angle = -edit.straighten * math.pi / 180, scale = edit.coverScale(w / h);
+  final result = Uint8List(w * h * 4);
+  for (var y = 0; y < h; y++) {
+    for (var x = 0; x < w; x++) {
+      final dx = (x + 0.5 - w / 2) / scale, dy = (y + 0.5 - h / 2) / scale;
+      final fx = (dx * math.cos(angle) - dy * math.sin(angle) + w / 2).floor().clamp(0, w - 1);
+      final fy = (dx * math.sin(angle) + dy * math.cos(angle) + h / 2).floor().clamp(0, h - 1);
+      final to = (y * w + x) * 4;
+      result.setRange(to, to + 4, photo.rgba, (fy * w + fx) * 4);
+    }
+  }
+  return PhotoSample(width: w, height: h, rgba: result);
 }
 
 /// The largest frame of [ratio], width by height in fractions, around the same middle.

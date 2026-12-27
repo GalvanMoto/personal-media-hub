@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
@@ -13,6 +14,7 @@ import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RadialGradient
+import android.graphics.Rect
 import android.graphics.Shader
 import android.media.FaceDetector
 import android.net.Uri
@@ -20,8 +22,11 @@ import android.os.Build
 import android.provider.MediaStore
 import androidx.annotation.RequiresApi
 import androidx.exifinterface.media.ExifInterface
+import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.random.Random
 
 /** What to do to a photo. The crop is in fractions of the turned and mirrored photo. */
@@ -35,6 +40,13 @@ class PhotoEditSpec(
     val mirrored: Boolean,
     val vignette: Double,
     val grain: Double,
+    val straighten: Double = 0.0,
+    val tone: List<Double> = emptyList(),
+    /** Left, top, right and bottom margin as fractions of the photo's shortest side. */
+    val frame: List<Double> = listOf(0.0, 0.0, 0.0, 0.0),
+    val frameColor: Int = 0,
+    val ontoPhoto: ByteArray? = null,
+    val overPhoto: ByteArray? = null,
 )
 
 /** Left, top, width and height as fractions of the photo. */
@@ -47,6 +59,13 @@ fun cropPixels(width: Int, height: Int, spec: PhotoEditSpec): IntArray {
     val w = (spec.cropWidth * width).roundToInt().coerceIn(1, width - left)
     val h = (spec.cropHeight * height).roundToInt().coerceIn(1, height - top)
     return intArrayOf(left, top, w, h)
+}
+
+/** How much a photo has to grow to fill its frame when turned by [degrees]. */
+fun coverScale(width: Int, height: Int, degrees: Double): Double {
+    val angle = Math.toRadians(abs(degrees))
+    val aspect = width.toDouble() / height
+    return cos(angle) + maxOf(aspect, 1 / aspect) * sin(angle)
 }
 
 /** Android only lets apps add pictures under these folders. Others go to Pictures. */
@@ -69,8 +88,11 @@ class PhotoEditor(private val context: Context) {
     @RequiresApi(Build.VERSION_CODES.Q)
     fun saveCopy(contentUri: String, spec: PhotoEditSpec): String {
         val source = Uri.parse(contentUri)
-        val photo = decode(source, maxEdge = null)
+        val changes = spec.ontoPhoto != null || spec.tone.isNotEmpty()
+        val photo = decode(source, maxEdge = null, writable = changes)
         val result = try {
+            spec.ontoPhoto?.let { cover(Canvas(photo), it, photo.width, photo.height) }
+            if (spec.tone.isNotEmpty()) applyTone(photo, PhotoTone(spec.tone))
             render(photo, spec)
         } finally {
             photo.recycle()
@@ -82,25 +104,52 @@ class PhotoEditor(private val context: Context) {
         }
     }
 
+    /** Lays a see-through picture over the whole canvas. */
+    private fun cover(canvas: Canvas, png: ByteArray, width: Int, height: Int) {
+        val layer = checkNotNull(BitmapFactory.decodeByteArray(png, 0, png.size)) { "Unreadable layer" }
+        canvas.drawBitmap(layer, null, Rect(0, 0, width, height), Paint(Paint.FILTER_BITMAP_FLAG))
+        layer.recycle()
+    }
+
+    private fun applyTone(photo: Bitmap, tone: PhotoTone) {
+        tone.apply(
+            photo.width,
+            photo.height,
+            read = { into, y, rows -> photo.getPixels(into, 0, photo.width, 0, y, photo.width, rows) },
+            write = { from, y, rows -> photo.setPixels(from, 0, photo.width, 0, y, photo.width, rows) },
+        )
+    }
+
     private fun render(photo: Bitmap, spec: PhotoEditSpec): Bitmap {
         val sideways = spec.turns % 2 != 0
         val turnedW = if (sideways) photo.height else photo.width
         val turnedH = if (sideways) photo.width else photo.height
         val (left, top, width, height) = cropPixels(turnedW, turnedH, spec)
 
+        val side = minOf(width, height)
+        val (marginL, marginT, marginR, marginB) = spec.frame.map { (it * side).roundToInt() }
+        val outerW = width + marginL + marginR
+        val outerH = height + marginT + marginB
+
         val result = Bitmap.createBitmap(
-            width,
-            height,
+            outerW,
+            outerH,
             Bitmap.Config.ARGB_8888,
             false,
             ColorSpace.get(ColorSpace.Named.SRGB),
         )
         val canvas = Canvas(result)
         canvas.drawColor(Color.WHITE) // See-through pictures become white, not black.
+        if (outerW != width || outerH != height) canvas.drawColor(spec.frameColor)
+        canvas.save()
+        canvas.translate(marginL.toFloat(), marginT.toFloat())
+        canvas.clipRect(0, 0, width, height)
         canvas.save()
         canvas.translate(-left.toFloat(), -top.toFloat())
         canvas.translate(turnedW / 2f, turnedH / 2f)
-        if (spec.mirrored) canvas.scale(-1f, 1f)
+        canvas.rotate(spec.straighten.toFloat())
+        val grow = coverScale(turnedW, turnedH, spec.straighten).toFloat()
+        canvas.scale(if (spec.mirrored) -grow else grow, grow)
         canvas.rotate(spec.turns * 90f)
         canvas.translate(-photo.width / 2f, -photo.height / 2f)
         val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
@@ -136,6 +185,8 @@ class PhotoEditor(private val context: Context) {
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), speckle)
             noise.recycle()
         }
+        canvas.restore()
+        spec.overPhoto?.let { cover(canvas, it, outerW, outerH) }
         return result
     }
 
@@ -223,11 +274,12 @@ class PhotoEditor(private val context: Context) {
         return boxes
     }
 
-    private fun decode(uri: Uri, maxEdge: Int?): Bitmap {
+    private fun decode(uri: Uri, maxEdge: Int?, writable: Boolean = false): Bitmap {
         check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) { "Needs Android 9" }
         val source = ImageDecoder.createSource(context.contentResolver, uri)
         return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            decoder.isMutableRequired = writable
             decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
             val longest = maxOf(info.size.width, info.size.height)
             if (maxEdge != null && longest > maxEdge) {

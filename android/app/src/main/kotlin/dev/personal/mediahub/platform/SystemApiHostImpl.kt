@@ -258,6 +258,12 @@ class MediaLibraryHostApiImpl(
                             mirrored = edit.mirrored,
                             vignette = edit.vignette,
                             grain = edit.grain,
+                            straighten = edit.straighten,
+                            tone = edit.tone,
+                            frame = edit.frame,
+                            frameColor = edit.frameColor.toInt(),
+                            ontoPhoto = edit.ontoPhoto,
+                            overPhoto = edit.overPhoto,
                         ),
                     ),
                 )

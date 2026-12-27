@@ -9,6 +9,11 @@ All notable changes are recorded here (Keep a Changelog format).
 - "Auto" evens out light and colour from the photo's own histogram. It is a calculation, not AI.
 - Smart crops suggest the best cut, a close-up and the usual shapes for posts and stories. They keep what stands out on a third of the picture and never cut a face. Faces are found on the phone by Android's own detector, which only sees upright faces from the front.
 - The crop can also be dragged, kept to a shape, turned and mirrored.
+- Adjust also has highlights, shadows, vibrance and sharpness. Colors changes the hue, strength and light of eight colours one at a time. Crop can straighten by up to 30 degrees.
+- Effects: four light leaks, dust, a printed date (from the file's date) and white, black, instant and film frames.
+- Blur softens everything except a circle or a line, which can be dragged and pinched. It starts on a face if one is found. It does not follow the outline of a person.
+- Text and emoji can be dragged, pinched, turned, recoloured and restyled. Draw has a pen, a marker, an eraser and "Hide", which covers faces or number plates with large blocks.
+- Steps that were undone can be redone.
 - Saving makes a new full-size JPEG next to the original, which is never changed. When and with what camera it was taken is kept, where it was taken is not. Needs Android 10.
 - The sparkle button opens the photo in the phone's own editor, where tools such as OPPO's AI Eraser are. Other apps cannot use those tools directly. An unsaved edit is saved as a copy first.
 

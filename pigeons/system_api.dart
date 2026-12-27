@@ -82,6 +82,12 @@ class PhotoEditDto {
     required this.mirrored,
     required this.vignette,
     required this.grain,
+    required this.straighten,
+    required this.tone,
+    required this.frame,
+    required this.frameColor,
+    this.ontoPhoto,
+    this.overPhoto,
   });
 
   /// Rows of red, green, blue, alpha and offset.
@@ -94,6 +100,21 @@ class PhotoEditDto {
   bool mirrored;
   double vignette;
   double grain;
+
+  /// Degrees clockwise.
+  double straighten;
+
+  /// Highlights, shadows, vibrance, sharpness and three numbers for each of eight colours.
+  /// Empty for none.
+  List<double> tone;
+
+  /// Left, top, right and bottom margin as fractions of the photo's shortest side.
+  List<double> frame;
+  int frameColor;
+
+  /// PNG laid on the photo before its colours change, and one laid over the finished one.
+  Uint8List? ontoPhoto;
+  Uint8List? overPhoto;
 }
 
 /// A face as fractions of the photo.

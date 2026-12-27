@@ -5,11 +5,12 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../domain/photo_edit.dart';
+import 'photo_layers.dart';
 
 /// Draws a photo with its edits. PhotoEditor.kt does the same in full size when saving, so
 /// a change to the order or the numbers here has to be made there too.
 class EditedPhotoPainter extends CustomPainter {
-  const EditedPhotoPainter({required this.photo, required this.edit, this.noise});
+  const EditedPhotoPainter({required this.photo, required this.edit, this.noise, this.tone});
 
   final ui.Image photo;
   final PhotoEdit edit;
@@ -17,35 +18,48 @@ class EditedPhotoPainter extends CustomPainter {
   /// Repeated over the photo as film grain. Left out for small previews.
   final ui.Image? noise;
 
+  /// Shader for highlights, shadows, sharpness and single colours. Left out like [noise].
+  final ui.FragmentProgram? tone;
+
   static const int noiseEdge = 256;
   static const int _noiseAlpha = 90;
   static const double _grainAcross = 1400;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final frame = Offset.zero & size;
-    final crop = edit.crop;
     final width = photo.width.toDouble(), height = photo.height.toDouble();
-    final turned = edit.turnedSize(Size(width, height));
+    final original = Size(width, height);
+    final frame = photoRect(size, edit, original);
+    if (edit.frame != PhotoFrame.none) {
+      canvas.drawRect(Offset.zero & size, Paint()..color = Color(edit.frame.color));
+    }
 
+    final paint = Paint()
+      ..filterQuality = FilterQuality.medium
+      ..colorFilter = ColorFilter.matrix(edit.matrix);
     canvas
       ..save()
       ..clipRect(frame)
-      ..scale(size.width / (crop.width * turned.width), size.height / (crop.height * turned.height))
-      ..translate(-crop.left * turned.width, -crop.top * turned.height)
-      ..translate(turned.width / 2, turned.height / 2);
-    if (edit.mirrored) canvas.scale(-1, 1);
-    canvas
-      ..rotate(edit.turns * math.pi / 2)
-      ..translate(-width / 2, -height / 2)
-      ..drawImage(
-        photo,
-        Offset.zero,
-        Paint()
-          ..filterQuality = FilterQuality.medium
-          ..colorFilter = ColorFilter.matrix(edit.matrix),
-      )
-      ..restore();
+      ..transform(photoToScreen(edit, original, frame).storage);
+    final values = edit.tone;
+    final program = tone;
+    if (program == null || values.isEmpty) {
+      canvas.drawImage(photo, Offset.zero, paint);
+    } else {
+      final shader = program.fragmentShader()
+        ..setFloat(0, width)
+        ..setFloat(1, height);
+      for (var i = 0; i < 4; i++) {
+        shader.setFloat(2 + i, values[i]);
+      }
+      for (var i = 0; i < 24; i++) {
+        // Three numbers for each colour, in groups of four.
+        shader.setFloat(6 + i ~/ 3 * 4 + i % 3, values[4 + i]);
+      }
+      shader.setImageSampler(0, photo);
+      canvas.drawRect(Offset.zero & original, paint..shader = shader);
+    }
+    canvas.restore();
 
     if (edit.vignette > 0) {
       const clear = Color(0x00000000);
@@ -54,7 +68,7 @@ class EditedPhotoPainter extends CustomPainter {
         Paint()
           ..shader = ui.Gradient.radial(
             frame.center,
-            frame.size.bottomRight(Offset.zero).distance / 2,
+            (frame.bottomRight - frame.topLeft).distance / 2,
             [clear, clear, Color.fromARGB((edit.vignette * 200).round(), 0, 0, 0)],
             const [0, 0.45, 1],
           ),
@@ -62,7 +76,7 @@ class EditedPhotoPainter extends CustomPainter {
     }
     final grain = noise;
     if (grain != null && edit.grain > 0) {
-      final scale = size.longestSide / _grainAcross;
+      final scale = frame.longestSide / _grainAcross;
       canvas.drawRect(
         frame,
         Paint()
@@ -76,11 +90,12 @@ class EditedPhotoPainter extends CustomPainter {
           ),
       );
     }
+    if (edit.hasOverlay) paintOverPhoto(canvas, size, edit, original);
   }
 
   @override
   bool shouldRepaint(EditedPhotoPainter old) =>
-      old.photo != photo || old.edit != edit || old.noise != noise;
+      old.photo != photo || old.edit != edit || old.noise != noise || old.tone != tone;
 
   static Uint8List noisePixels() {
     final random = math.Random(7);
@@ -97,6 +112,68 @@ class EditedPhotoPainter extends CustomPainter {
     }
     return pixels;
   }
+}
+
+/// A box around the chosen words, or where the photo stays sharp.
+class GuidePainter extends CustomPainter {
+  const GuidePainter({required this.edit, required this.photo, required this.color, this.text});
+
+  final PhotoEdit edit;
+  final Size photo;
+  final Color color;
+  final PhotoText? text;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final shown = photoRect(size, edit, photo);
+    final chosen = text, blur = edit.blur;
+    final path = Path();
+    if (chosen != null) {
+      path.addPolygon(textCorners(chosen, edit, shown), true);
+    } else if (blur != null) {
+      final center = Offset(blur.center.dx * photo.width, blur.center.dy * photo.height);
+      final reach = blur.size * photo.shortestSide;
+      final Path onPhoto;
+      if (blur.shape == BlurShape.around) {
+        onPhoto = Path()..addOval(Rect.fromCircle(center: center, radius: reach));
+      } else {
+        final far = photo.longestSide * 2, near = reach * 0.8;
+        onPhoto = Path()
+          ..addRect(
+            Rect.fromCenter(
+              center: center,
+              width: blur.upright ? near * 2 : far,
+              height: blur.upright ? far : near * 2,
+            ),
+          );
+      }
+      path.addPath(
+        onPhoto,
+        Offset.zero,
+        matrix4: photoToScreen(edit, photo, shown).storage,
+      );
+      canvas.clipRect(shown);
+    }
+    canvas
+      ..drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3
+          ..color = const Color(0x66000000),
+      )
+      ..drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5
+          ..color = color,
+      );
+  }
+
+  @override
+  bool shouldRepaint(GuidePainter old) =>
+      old.edit != edit || old.text != text || old.color != color;
 }
 
 /// The crop frame, with the rest of the photo dimmed and lines on the thirds.

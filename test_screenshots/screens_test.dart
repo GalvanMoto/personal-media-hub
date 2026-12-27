@@ -194,6 +194,37 @@ void main() {
       await tester.tap(find.text('Close-up'));
       await tester.pumpAndSettle();
       await picture('3-crop');
+      Future<void> open(String tool) async {
+        await tester.ensureVisible(find.text(tool));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(tool));
+        await tester.pumpAndSettle();
+      }
+
+      await open('Colors');
+      await picture('4-colors');
+      await open('Effects');
+      for (final one in ['Sunset', 'Dust', 'Date', 'Instant']) {
+        await open(one);
+      }
+      await picture('5-effects');
+      await open('Blur');
+      await open('Around');
+      await picture('6-blur');
+      await open('Text');
+      await open('Add text');
+      await tester.enterText(find.byType(TextField), 'Goa 2026');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add'));
+      await tester.pumpAndSettle();
+      await picture('7-text');
+      await open('Draw');
+      final middle = tester.getCenter(find.bySemanticsLabel('Photo. Draw with a finger'));
+      await tester.dragFrom(middle + const Offset(-60, 50), const Offset(120, 10));
+      await open('Hide');
+      await tester.dragFrom(middle + const Offset(-60, -40), const Offset(100, 0));
+      await tester.pumpAndSettle();
+      await picture('8-draw');
       debugDisableShadows = true;
     });
   }

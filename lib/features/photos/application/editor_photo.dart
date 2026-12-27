@@ -16,6 +16,8 @@ class EditorPhoto {
     required this.small,
     required this.noise,
     required this.sample,
+    required this.blocks,
+    required this.tone,
   });
 
   final ui.Image image;
@@ -23,10 +25,15 @@ class EditorPhoto {
   final ui.Image noise;
   final PhotoSample sample;
 
+  /// The photo in very few pixels, for hiding places.
+  final ui.Image blocks;
+  final ui.FragmentProgram tone;
+
   void dispose() {
     image.dispose();
     small.dispose();
     noise.dispose();
+    blocks.dispose();
   }
 }
 
@@ -48,6 +55,9 @@ final editorPhotoLoaderProvider = Provider<Future<EditorPhoto?> Function(String 
 Future<EditorPhoto> prepareEditorPhoto(ui.Image image) async {
   final small = await _shrink(image, 200);
   final tiny = await _shrink(image, 120);
+  // In two steps, as one large step would skip most of the photo.
+  final blocks = await _shrink(tiny, 40);
+  final tone = await ui.FragmentProgram.fromAsset('shaders/photo_tone.frag');
   final data = await tiny.toByteData();
   final noise = Completer<ui.Image>();
   ui.decodeImageFromPixels(
@@ -63,7 +73,14 @@ Future<EditorPhoto> prepareEditorPhoto(ui.Image image) async {
     rgba: data!.buffer.asUint8List(),
   );
   tiny.dispose();
-  return EditorPhoto(image: image, small: small, noise: await noise.future, sample: sample);
+  return EditorPhoto(
+    image: image,
+    small: small,
+    noise: await noise.future,
+    sample: sample,
+    blocks: blocks,
+    tone: tone,
+  );
 }
 
 Future<ui.Image> _shrink(ui.Image image, int longest) async {
