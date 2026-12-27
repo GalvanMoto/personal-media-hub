@@ -192,6 +192,10 @@ abstract class MediaLibraryHostApi {
     int heightPx,
   );
 
+  /// Where the small picture of each file is, or null for those not made yet.
+  @asyncCallback
+  List<String?> smallPicturePaths(List<String> contentUris, String mediaType);
+
   @asyncCallback
   String? getImagePreviewPath(
     String contentUri,

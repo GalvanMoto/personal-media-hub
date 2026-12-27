@@ -158,6 +158,15 @@ class TestPlatform implements SystemPlatformService {
   }) async =>
       thumbnailFor?.call(contentUri);
 
+  /// Files whose small picture is asked for ahead of scrolling.
+  final List<String> smallAsked = <String>[];
+
+  @override
+  Future<List<String?>> smallPicturePaths(List<String> contentUris, String mediaType) async {
+    smallAsked.addAll(contentUris);
+    return [for (final uri in contentUris) thumbnailFor?.call(uri)];
+  }
+
   @override
   Future<String?> getImagePreviewPath({
     required String contentUri,

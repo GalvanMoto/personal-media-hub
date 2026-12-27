@@ -131,7 +131,8 @@ class _RealThumbnailState extends ConsumerState<RealThumbnail> {
                 if (wasReady || frame != null) _shown = true;
                 return AnimatedOpacity(
                   opacity: _shown ? 1 : 0,
-                  duration: fliesPast
+                  // One that was ready is there at once; fading it in would look like a gap.
+                  duration: fliesPast || loaded.asData == null
                       ? Duration.zero
                       : AppMotion.effective(context, AppMotion.medium),
                   curve: AppMotion.standard,

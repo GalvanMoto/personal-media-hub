@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -75,8 +76,20 @@ class MediaFeed extends ConsumerStatefulWidget {
 class _MediaFeedState extends ConsumerState<MediaFeed> {
   late Stream<List<IndexedMediaItem>> _stream = _open();
 
-  Stream<List<IndexedMediaItem>> _open() =>
-      ref.read(mediaLibraryDaoProvider).watchQuery(widget.query);
+  Stream<List<IndexedMediaItem>> _open() {
+    final items = ref.read(mediaLibraryDaoProvider).watchQuery(widget.query);
+    final type = widget.query.type;
+    if (type == MediaType.audio) return items;
+    // Pages load several screens ahead, so these are known before they are scrolled to.
+    final shown = ref.read(shownThumbnailsProvider);
+    final platform = ref.read(systemPlatformServiceProvider);
+    return items.map((page) {
+      unawaited(
+        shown.findSmall(platform, page.map((i) => i.file.contentUri), type.storageKey),
+      );
+      return page;
+    });
+  }
 
   @override
   void didUpdateWidget(MediaFeed oldWidget) {

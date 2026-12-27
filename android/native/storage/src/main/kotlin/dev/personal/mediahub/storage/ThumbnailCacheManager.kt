@@ -21,6 +21,15 @@ class ThumbnailCacheManager(private val context: Context) {
     private val thumbDir = File(context.cacheDir, "pmh_thumbnails").apply { mkdirs() }
     private val previewDir = File(context.cacheDir, "pmh_previews").apply { mkdirs() }
 
+    /** The thumbnail if it was made before. Never makes one, so it is quick for many files. */
+    fun existingThumbnail(contentUri: String, mediaType: String, widthPx: Int, heightPx: Int): String? =
+        thumbnailFile(contentUri, mediaType, widthPx, heightPx)
+            .takeIf { it.length() > 0L }
+            ?.absolutePath
+
+    private fun thumbnailFile(contentUri: String, mediaType: String, w: Int, h: Int): File =
+        File(thumbDir, "${sha256("$contentUri|$mediaType|$w|$h")}.jpg")
+
     fun getOrCreateThumbnail(
         contentUriString: String,
         mediaType: String,
@@ -29,8 +38,7 @@ class ThumbnailCacheManager(private val context: Context) {
     ): String? {
         val safeW = widthPx.coerceIn(64, 1024)
         val safeH = heightPx.coerceIn(64, 1024)
-        val key = sha256("$contentUriString|$mediaType|$safeW|$safeH")
-        val target = File(thumbDir, "$key.jpg")
+        val target = thumbnailFile(contentUriString, mediaType, safeW, safeH)
         if (target.exists() && target.length() > 0L) return target.absolutePath
 
         val uri = runCatching { Uri.parse(contentUriString) }.getOrNull() ?: return null

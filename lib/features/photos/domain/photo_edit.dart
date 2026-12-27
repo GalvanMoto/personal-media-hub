@@ -545,7 +545,7 @@ List<CropIdea> suggestCrops(
   final ideas = <CropIdea>[
     for (final (name, ratio, scales) in [
       ('Best', aspect, const [0.9, 0.8, 0.7, 0.6]),
-      ('Close-up', aspect, const [0.66, 0.58]),
+      ('Close-up', aspect, const [0.74]),
       ('Post 4:5', 4 / 5, const [1.0, 0.9, 0.8]),
       ('Square', 1.0, const [1.0, 0.9, 0.8]),
       ('Wide 16:9', 16 / 9, const [1.0, 0.9, 0.8]),

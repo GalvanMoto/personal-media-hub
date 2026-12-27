@@ -214,6 +214,24 @@ void main() {
       expect(find.text('Add to favorites'), findsOneWidget);
     });
 
+    testWidgets('small pictures are looked up for the whole page, once', (tester) async {
+      await db.mediaLibraryDao.upsertMediaBatch(sampleLibrary());
+      final platform = TestPlatform(
+        permissions: mediaPermissions(PermissionStatusDto.granted),
+        thumbnailFor: (uri) => '/nowhere/$uri.jpg',
+      );
+      await pumpApp(tester, db: db, platform: platform);
+      await tester.tap(find.byTooltip('Photos'));
+      await tester.pumpAndSettle();
+      final photos = platform.smallAsked.where((u) => u.contains('/image/')).toList();
+      expect(photos, hasLength(40));
+      await tester.tap(find.byTooltip('Videos'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Photos'));
+      await tester.pumpAndSettle();
+      expect(platform.smallAsked.where((u) => u.contains('/image/')), hasLength(40));
+    });
+
     testWidgets('photos and videos have square corners', (tester) async {
       await start(tester, 'Photos');
       expect(

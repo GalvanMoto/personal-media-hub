@@ -190,6 +190,19 @@ class MediaLibraryHostApiImpl(
         }
     }
 
+    override fun smallPicturePaths(
+        contentUris: List<String>,
+        mediaType: String,
+        callback: (Result<List<String?>>) -> Unit,
+    ) {
+        workerExecutor.execute {
+            val paths = contentUris.map {
+                thumbnailCache.existingThumbnail(it, mediaType, SMALL_PX, SMALL_PX)
+            }
+            mainHandler.post { callback(Result.success(paths)) }
+        }
+    }
+
     override fun getImagePreviewPath(
         contentUri: String,
         maxEdgePx: Long,

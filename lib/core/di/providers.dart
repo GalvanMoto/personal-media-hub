@@ -693,7 +693,32 @@ class ShownThumbnails {
   static const int _limit = 800;
   final Map<String, String> _paths = <String, String>{};
 
-  String? pathFor(String contentUri) => _paths[contentUri];
+  /// The small picture of every file in the galleries opened so far, so a tile has
+  /// something to show the moment it is built. Only addresses, so thousands are fine.
+  final Map<String, String> _small = <String, String>{};
+
+  String? pathFor(String contentUri) => _paths[contentUri] ?? _small[contentUri];
+
+  /// Looks up the small pictures of [uris] in one go.
+  Future<void> findSmall(
+    SystemPlatformService platform,
+    Iterable<String> uris,
+    String mediaType,
+  ) async {
+    final missing = [
+      for (final uri in uris)
+        if (!_small.containsKey(uri)) uri,
+    ];
+    if (missing.isEmpty) return;
+    try {
+      final paths = await platform.smallPicturePaths(missing, mediaType);
+      for (final (i, path) in paths.indexed) {
+        if (path != null) _small[missing[i]] = path;
+      }
+    } on Exception {
+      // Each tile then asks for its own picture.
+    }
+  }
 
   void _remember(String contentUri, String path) {
     _paths.remove(contentUri);

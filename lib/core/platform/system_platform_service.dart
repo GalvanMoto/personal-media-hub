@@ -27,6 +27,7 @@ abstract interface class SystemPlatformService {
     int widthPx = 320,
     int heightPx = 320,
   });
+  Future<List<String?>> smallPicturePaths(List<String> contentUris, String mediaType);
   Future<String?> getImagePreviewPath({
     required String contentUri,
     int maxEdgePx = 1920,
@@ -142,6 +143,10 @@ class PigeonSystemPlatformService implements SystemPlatformService {
     int heightPx = 320,
   }) =>
       _mediaApi.getThumbnailPath(contentUri, mediaType, widthPx, heightPx);
+
+  @override
+  Future<List<String?>> smallPicturePaths(List<String> contentUris, String mediaType) =>
+      _mediaApi.smallPicturePaths(contentUris, mediaType);
 
   @override
   Future<String?> getImagePreviewPath({
