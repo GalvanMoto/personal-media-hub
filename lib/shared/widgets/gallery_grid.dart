@@ -118,7 +118,7 @@ class GalleryLayout extends SliverGridLayout {
     final inside = scrollOffset - _tops[s] - _headers(s) * headerExtent;
     if (inside < 0) return _first[s];
     final rows = (sections[s].count / columns).ceil();
-    final row = (inside / stride).floor().clamp(0, math.max(0, rows - 1));
+    final row = (inside / stride).floor().clamp(0, math.max<int>(0, rows - 1));
     return _first[s] + _headers(s) + row * columns;
   }
 
