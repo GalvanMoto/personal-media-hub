@@ -246,6 +246,23 @@ class PlayableItemDto {
   bool isVideo;
 }
 
+enum AudioOutputKindDto { speaker, wired, bluetooth, other }
+
+/// A device that sound can come out of.
+class AudioOutputDto {
+  AudioOutputDto({
+    required this.id,
+    required this.name,
+    required this.kind,
+    required this.selected,
+  });
+
+  final int id;
+  final String name;
+  final AudioOutputKindDto kind;
+  final bool selected;
+}
+
 /// Controls the player. What it does comes back on the playback event channel.
 @HostApi()
 abstract class PlaybackHostApi {
@@ -265,4 +282,12 @@ abstract class PlaybackHostApi {
   void selectTrack(String id);
   void disableSubtitles();
   void stop();
+
+  List<AudioOutputDto> audioOutputs();
+
+  /// Plays to all of these at once. None leaves the choice to Android.
+  void chooseAudioOutputs(List<int> ids);
+
+  /// Android's own page for two Bluetooth devices.
+  void openBluetoothSharing();
 }

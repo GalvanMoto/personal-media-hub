@@ -150,6 +150,7 @@ class AppPreferencesNotifier extends AsyncNotifier<AppPreferences> {
     await repo.updateSetting(AppConstants.settingLastVideoGen, maxVideoGen);
     await repo.updateSetting(AppConstants.settingLastAudioGen, maxAudioGen);
     await repo.updateSetting(AppConstants.settingLastImageGen, maxImageGen);
+    await repo.updateSetting(AppConstants.settingIndexVersion, AppConstants.indexVersion);
     final current = state.asData?.value ?? const AppPreferences();
     state = AsyncData(
       current.copyWith(

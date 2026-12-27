@@ -12,24 +12,33 @@ import 'support/test_app.dart';
 
 void main() {
   group('gallery layout', () {
-    for (final (columns, zoom) in [(2, 1.0), (4, 1.0), (4, 1.23), (9, 0.8)]) {
-      test('$columns columns at $zoom finds exactly what is on screen', () {
-        final layout = GalleryLayout(
-          sections: const [
+    const shapes = [0.75, 1.33, 0.56, 1.78, 0.75, 3.6, 0.75, 1.0];
+    GalleryLayout layoutOf(List<GallerySection> sections, double rowHeight) => GalleryLayout(
+          sections: sections,
+          aspects: [
+            for (var i = 0; i < sections.fold(0, (n, s) => n + s.count); i++)
+              shapes[i % shapes.length],
+          ],
+          width: 411,
+          rowHeight: rowHeight,
+          headerExtent: 44,
+        );
+
+    for (final (height, zoom) in [(250.0, 1.0), (130.0, 1.0), (130.0, 1.23), (56.0, 0.8)]) {
+      test('rows of $height at $zoom find exactly what is on screen', () {
+        final layout = layoutOf(
+          const [
             (title: 'Today', count: 1),
             (title: 'Yesterday', count: 23),
             (title: 'June 2026', count: 9),
           ],
-          width: 411,
-          columns: columns,
-          headerExtent: 44,
-          zoom: zoom,
-          focalX: 120,
-        );
+          height,
+        ).zoomed(zoom, 120);
         expect(layout.childCount, 36);
+        expect(layout.titleAt(0), 'Today');
         expect(layout.itemAt(0), isNull);
         expect(layout.itemAt(1), 0);
-        expect(layout.itemAt(2), isNull);
+        expect(layout.titleAt(2), 'Yesterday');
         expect(layout.itemAt(35), 32);
 
         final tiles = [for (var i = 0; i < 36; i++) layout.getGeometryForChildIndex(i)];
@@ -44,19 +53,35 @@ void main() {
           }
         }
         expect(tiles.last.trailingScrollOffset, lessThanOrEqualTo(layout.extent));
+        for (final (i, t) in tiles.indexed) {
+          if (layout.itemAt(i) == null) continue;
+          final x = t.crossAxisOffset + t.crossAxisExtent / 2;
+          expect(layout.childAt(t.scrollOffset + 1, x), i);
+        }
       });
     }
 
-    test('fills the width without gaps at the sides', () {
-      final layout = GalleryLayout(
-        sections: const [(title: null, count: 4)],
-        width: 411,
-        columns: 4,
-        headerExtent: 44,
-      );
-      final last = layout.getGeometryForChildIndex(3);
-      expect(layout.getGeometryForChildIndex(0).crossAxisOffset, 0);
-      expect(last.crossAxisOffset + last.crossAxisExtent, closeTo(411, 0.01));
+    test('pictures keep their shape and fill the width', () {
+      final layout = layoutOf(const [(title: null, count: 40)], 130);
+      final rows = <double, List<SliverGridGeometry>>{};
+      for (var i = 0; i < 40; i++) {
+        final g = layout.getGeometryForChildIndex(i);
+        rows.putIfAbsent(g.scrollOffset, () => []).add(g);
+        expect(
+          g.crossAxisExtent / g.mainAxisExtent,
+          closeTo(GalleryLayout.shape(shapes[i % shapes.length]), 0.001),
+        );
+      }
+      for (final row in rows.values.take(rows.length - 1)) {
+        expect(row.first.crossAxisOffset, 0);
+        expect(row.last.crossAxisOffset + row.last.crossAxisExtent, closeTo(411, 0.01));
+        expect(row.first.mainAxisExtent, inInclusiveRange(70, 200));
+      }
+    });
+
+    test('a single picture is not blown up to the full width', () {
+      final layout = layoutOf(const [(title: null, count: 1)], 130);
+      expect(layout.tileSize(0), const Size(97.5, 130));
     });
   });
 
@@ -111,8 +136,8 @@ void main() {
       await pinch(tester, before.center, 1.4);
 
       final after = tester.getRect(thumb(uri));
-      expect(before.width, closeTo(101, 2));
-      expect(after.width, closeTo(136, 2));
+      expect(after.height, greaterThan(before.height * 1.1));
+      expect(after.width / after.height, closeTo(before.width / before.height, 0.01));
       expect(after.top, lessThan(before.center.dy), reason: 'stays under the fingers');
       expect(after.bottom, greaterThan(before.center.dy), reason: 'stays under the fingers');
       expect(find.byType(PageView), findsNothing, reason: 'no photo opens');
@@ -126,7 +151,7 @@ void main() {
       await start(tester, 'Photos');
       const uri = 'content://media/image/10';
       await pinch(tester, tester.getCenter(thumb(uri)), 0.4);
-      expect(tester.getSize(thumb('content://media/image/1')).width, closeTo(44, 3));
+      expect(tester.getSize(thumb('content://media/image/1')).height, closeTo(56, 14));
 
       await pinch(tester, const Offset(200, 500), 5);
       await pinch(tester, const Offset(200, 500), 5);
@@ -141,7 +166,7 @@ void main() {
     testWidgets('videos zoom too, with their names while there is room', (tester) async {
       await start(tester, 'Videos');
       expect(find.text('Beach walk'), findsOneWidget);
-      await pinch(tester, tester.getCenter(thumb('content://media/video/1')), 0.5);
+      await pinch(tester, tester.getCenter(thumb('content://media/video/1')), 0.2);
       expect(find.text('Beach walk'), findsNothing);
       expect(find.bySemanticsLabel(RegExp('^Beach walk')), findsOneWidget);
 

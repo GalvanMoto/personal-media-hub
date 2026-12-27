@@ -85,13 +85,15 @@ class AppPage extends StatelessWidget {
               children: [
                 NotificationListener<ScrollUpdateNotification>(
                   onNotification: (n) {
-                    if (n.depth == 0 && n.metrics.extentAfter < 1800) onNearEnd?.call();
+                    if (n.depth == 0 && n.metrics.extentAfter < math.max(1800, 4 * n.metrics.viewportDimension)) onNearEnd?.call();
                     return false;
                   },
                   child: CustomScrollView(
                   key: scrollKey,
                   // Short pages bounce too.
                   physics: const AlwaysScrollableScrollPhysics(),
+                  // Pictures just outside the screen are ready before they are scrolled to.
+                  cacheExtent: 600,
                   slivers: [
                     SliverPersistentHeader(
                       pinned: true,

@@ -4,6 +4,7 @@ import android.content.Context
 import android.view.SurfaceView
 import android.view.View
 import androidx.media3.common.Player
+import dev.personal.mediahub.media.OutputKind
 import dev.personal.mediahub.media.PlayableItem
 import dev.personal.mediahub.media.PlaybackClient
 import io.flutter.plugin.common.StandardMessageCodec
@@ -40,6 +41,25 @@ class PlaybackHostApiImpl(private val client: PlaybackClient) : PlaybackHostApi 
     override fun selectTrack(id: String) = client.selectTrack(id)
     override fun disableSubtitles() = client.disableSubtitles()
     override fun stop() = client.stop()
+
+    override fun audioOutputs(): List<AudioOutputDto> = client.outputs().map {
+        AudioOutputDto(
+            id = it.id.toLong(),
+            name = it.name,
+            kind = when (it.kind) {
+                OutputKind.SPEAKER -> AudioOutputKindDto.SPEAKER
+                OutputKind.WIRED -> AudioOutputKindDto.WIRED
+                OutputKind.BLUETOOTH -> AudioOutputKindDto.BLUETOOTH
+                OutputKind.OTHER -> AudioOutputKindDto.OTHER
+            },
+            selected = it.selected,
+        )
+    }
+
+    override fun chooseAudioOutputs(ids: List<Long>) =
+        client.chooseOutputs(ids.map(Long::toInt).toSet())
+
+    override fun openBluetoothSharing() = client.openBluetoothSharing()
 }
 
 /** Android's own video surface, which keeps HDR and hardware decoding intact. */

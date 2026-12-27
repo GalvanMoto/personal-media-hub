@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/platform/generated/system_api.g.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utilities/formatters.dart';
@@ -186,4 +187,89 @@ Future<void> showTracksSheet(BuildContext context, WidgetRef ref) {
       ];
     },
   );
+}
+
+/// Picks where the sound goes: one device, or several at once.
+Future<void> showOutputsSheet(BuildContext context) => showAppSheet<void>(
+      context,
+      title: 'Play on',
+      subtitle: 'Pick more than one to hear it on all of them',
+      children: (_) => const [_OutputList()],
+    );
+
+class _OutputList extends ConsumerWidget {
+  const _OutputList();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final player = ref.read(playerProvider.notifier);
+    final loaded = ref.watch(audioOutputsProvider);
+    final outputs = loaded.value ?? const <AudioOutputDto>[];
+    final chosen = {
+      for (final o in outputs)
+        if (o.selected) o.id,
+    };
+    final accent = context.surfaces.accent;
+
+    Widget choice(
+      String title, {
+      required IconData icon,
+      required bool selected,
+      required VoidCallback onTap,
+      String? note,
+    }) =>
+        Semantics(
+          selected: selected,
+          child: AppRow(
+            leading: Icon(icon, color: selected ? accent : context.surfaces.textSecondary),
+            title: title,
+            subtitle: note,
+            titleColor: selected ? accent : null,
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: 10),
+            trailing: selected ? Icon(Icons.check_rounded, color: accent) : null,
+            onTap: onTap,
+          ),
+        );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        choice(
+          'Automatic',
+          icon: Icons.auto_awesome_rounded,
+          note: 'Android picks the device',
+          selected: chosen.isEmpty,
+          onTap: () => unawaited(player.chooseOutputs(const {})),
+        ),
+        for (final o in outputs)
+          choice(
+            switch (o.kind) {
+              AudioOutputKindDto.speaker => 'This phone',
+              AudioOutputKindDto.wired => 'Wired headphones',
+              AudioOutputKindDto.bluetooth => o.name.isEmpty ? 'Bluetooth' : o.name,
+              AudioOutputKindDto.other => o.name.isEmpty ? 'HDMI' : o.name,
+            },
+            icon: switch (o.kind) {
+              AudioOutputKindDto.speaker => Icons.speaker_phone_rounded,
+              AudioOutputKindDto.wired => Icons.headphones_rounded,
+              AudioOutputKindDto.bluetooth => Icons.bluetooth_audio_rounded,
+              AudioOutputKindDto.other => Icons.tv_rounded,
+            },
+            selected: o.selected,
+            onTap: () => unawaited(
+              player.chooseOutputs(
+                o.selected ? chosen.difference({o.id}) : chosen.union({o.id}),
+              ),
+            ),
+          ),
+        AppRow(
+          leading: Icon(Icons.share_rounded, color: context.surfaces.textSecondary),
+          title: 'Two Bluetooth headphones',
+          subtitle: 'Set up in Android settings. Both need LE Audio.',
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: 10),
+          onTap: () => unawaited(player.openBluetoothSharing()),
+        ),
+      ],
+    );
+  }
 }

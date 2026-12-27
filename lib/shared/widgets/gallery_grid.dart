@@ -12,97 +12,122 @@ import 'section_header.dart';
 /// Some items in a row under an optional heading.
 typedef GallerySection = ({String? title, int count});
 
-/// Where every heading and square tile of a gallery goes. All sections share one
-/// layout, so only what is on screen is ever built, however long the gallery is.
+/// Where every heading and tile of a gallery goes. Tiles keep the shape of their
+/// picture: each row is scaled so that its pictures exactly fill the width.
+///
+/// All sections share one layout, so only what is on screen is ever built, however long
+/// the gallery is. Rows are worked out once per size; pinching only scales the result.
 class GalleryLayout extends SliverGridLayout {
   factory GalleryLayout({
     required List<GallerySection> sections,
+    required List<double> aspects,
     required double width,
-    required int columns,
+    required double rowHeight,
     required double headerExtent,
-    double zoom = 1,
-    double focalX = 0,
   }) {
-    final tile = tileSize(width, columns) * zoom;
-    final stride = tile + gap * zoom;
-    final first = <int>[];
-    final tops = <double>[];
-    var index = 0;
+    final rows = <_Row>[];
+    final x = <double>[];
+    final widths = <double>[];
     var top = 0.0;
-    for (final s in sections) {
-      first.add(index);
-      tops.add(top);
-      final header = s.title == null ? 0 : 1;
-      index += header + s.count;
-      top += header * headerExtent + (s.count / columns).ceil() * stride;
+    var item = 0;
+    var headers = 0;
+
+    for (final (index, section) in sections.indexed) {
+      if (section.title != null) {
+        rows.add(_Row(first: x.length, top: top, headers: headers, height: 0, title: index));
+        headers++;
+        x.add(0);
+        widths.add(width);
+      }
+      final end = item + section.count;
+      while (item < end) {
+        // Takes pictures until the row is full, then keeps or leaves the last one,
+        // whichever brings the row closer to the height that was asked for.
+        var last = item;
+        var total = 0.0;
+        double heightOf(double shapes, int count) => (width - gap * (count - 1)) / shapes;
+        while (last < end) {
+          final aspect = shape(aspects[last]);
+          final height = heightOf(total + aspect, last - item + 1);
+          if (height < rowHeight) {
+            final without = last == item ? double.infinity : heightOf(total, last - item);
+            if (last == item || rowHeight / height <= without / rowHeight) {
+              total += aspect;
+              last++;
+            }
+            break;
+          }
+          total += aspect;
+          last++;
+        }
+        final full = heightOf(total, last - item);
+        // The last row of a section is only stretched when it is nearly full.
+        final height = last == end && full > rowHeight * 1.3 ? rowHeight : full;
+        rows.add(_Row(first: x.length, top: top, headers: headers, height: height));
+        var left = 0.0;
+        for (; item < last; item++) {
+          final w = height * shape(aspects[item]);
+          x.add(left);
+          widths.add(w);
+          left += w + gap;
+        }
+        top += height + gap;
+      }
     }
-    return GalleryLayout._(
-      sections, width, columns, headerExtent, zoom, focalX, tile, stride, first, tops, index, top,
-    );
+    return GalleryLayout._(sections, rows, x, widths, top, headers, headerExtent, 1, 0);
   }
 
   const GalleryLayout._(
     this.sections,
-    this.width,
-    this.columns,
+    this._rows,
+    this._x,
+    this._widths,
+    this._height,
+    this._headers,
     this.headerExtent,
     this.zoom,
     this.focalX,
-    this.tile,
-    this.stride,
-    this._first,
-    this._tops,
-    this.childCount,
-    this.extent,
   );
 
   static const double gap = 2;
 
-  /// Tile widths each level aims for, from large to small.
-  static const List<double> _targets = [190, 130, 100, 66, 44];
-  static int get levels => _targets.length;
+  /// Row heights of each level, from large pictures to small ones.
+  static const List<double> rowHeights = [250, 180, 130, 88, 56];
+  static int get levels => rowHeights.length;
+  static double rowHeightAt(int level) => rowHeights[level.clamp(0, levels - 1)];
 
-  static int columnsAt(int level, double width) =>
-      math.max(2, (width / _targets[level.clamp(0, levels - 1)]).round());
-
-  static double tileSize(double width, int columns) => (width - gap * (columns - 1)) / columns;
+  /// Very long pictures are cropped a little, so that they stay recognisable.
+  static double shape(double aspect) => aspect.isFinite ? aspect.clamp(0.45, 2.8) : 1;
 
   final List<GallerySection> sections;
-  final double width;
-  final int columns;
+  final List<_Row> _rows;
+  final List<double> _x;
+  final List<double> _widths;
+  final double _height;
+  final int _headers;
   final double headerExtent;
 
   /// Size while two fingers pinch, compared to the size at rest.
   final double zoom;
   final double focalX;
-  final double tile;
-  final double stride;
-  final List<int> _first;
-  final List<double> _tops;
-  final int childCount;
-  final double extent;
 
-  int _headers(int section) => sections[section].title == null ? 0 : 1;
+  int get childCount => _x.length;
+  double get extent => _height * zoom + _headers * headerExtent;
 
-  int sectionOf(int index) => _last(_first, index);
+  /// The same rows at another size.
+  GalleryLayout zoomed(double zoom, double focalX) => GalleryLayout._(
+        sections, _rows, _x, _widths, _height, _headers, headerExtent, zoom, focalX,
+      );
 
-  /// The item a child shows, or null for a heading.
-  int? itemAt(int index) {
-    final section = sectionOf(index);
-    var headers = 0;
-    for (var s = 0; s <= section; s++) {
-      headers += _headers(s);
-    }
-    return index < _first[section] + _headers(section) ? null : index - headers;
-  }
+  double _topOf(_Row row) => row.top * zoom + row.headers * headerExtent;
 
-  /// Position of the last value that is not greater than [value].
-  static int _last(List<num> values, num value) {
+  /// The last row for which [before] holds. It holds for all rows up to some point.
+  int _lastRow(bool Function(_Row row) before) {
     var low = 0;
-    var high = values.length - 1;
+    var high = _rows.length - 1;
     while (low < high) {
       final middle = (low + high + 1) ~/ 2;
-      if (values[middle] <= value) {
+      if (before(_rows[middle])) {
         low = middle;
       } else {
         high = middle - 1;
@@ -111,53 +136,86 @@ class GalleryLayout extends SliverGridLayout {
     return low;
   }
 
-  @override
-  int getMinChildIndexForScrollOffset(double scrollOffset) {
-    if (childCount == 0) return 0;
-    final s = _last(_tops, scrollOffset);
-    final inside = scrollOffset - _tops[s] - _headers(s) * headerExtent;
-    if (inside < 0) return _first[s];
-    final rows = (sections[s].count / columns).ceil();
-    final row = (inside / stride).floor().clamp(0, math.max<int>(0, rows - 1));
-    return _first[s] + _headers(s) + row * columns;
+  int _rowOf(int index) => _lastRow((r) => r.first <= index);
+  int _rowAt(double offset) => _lastRow((r) => _topOf(r) <= offset);
+  int _lastIn(int row) => row + 1 < _rows.length ? _rows[row + 1].first - 1 : childCount - 1;
+
+  /// The item a child shows, or null for a heading.
+  int? itemAt(int index) {
+    final row = _rows[_rowOf(index)];
+    return row.title == null ? index - row.headers : null;
+  }
+
+  String? titleAt(int index) {
+    final section = _rows[_rowOf(index)].title;
+    return section == null ? null : sections[section].title;
+  }
+
+  /// Size of a tile at rest.
+  Size tileSize(int index) => Size(_widths[index], _rows[_rowOf(index)].height);
+
+  /// The child at a place in the gallery, or the nearest one in that row.
+  int childAt(double offset, double x) {
+    final row = _rowAt(offset);
+    final last = _lastIn(row);
+    var index = _rows[row].first;
+    while (index < last && focalX * (1 - zoom) + _x[index + 1] * zoom <= x) {
+      index++;
+    }
+    return index;
   }
 
   @override
-  int getMaxChildIndexForScrollOffset(double scrollOffset) {
-    if (childCount == 0) return 0;
-    final s = _last(_tops, scrollOffset);
-    final inside = scrollOffset - _tops[s] - _headers(s) * headerExtent;
-    if (inside <= 0) return _first[s];
-    final row = math.max(0, (inside / stride).ceil() - 1);
-    return math.min(
-      _first[s] + _headers(s) + (row + 1) * columns - 1,
-      _first[s] + _headers(s) + sections[s].count - 1,
-    );
-  }
+  int getMinChildIndexForScrollOffset(double scrollOffset) =>
+      childCount == 0 ? 0 : _rows[_rowAt(scrollOffset)].first;
+
+  @override
+  int getMaxChildIndexForScrollOffset(double scrollOffset) =>
+      childCount == 0 ? 0 : _lastIn(_rowAt(scrollOffset));
 
   @override
   SliverGridGeometry getGeometryForChildIndex(int index) {
-    final s = sectionOf(index);
-    final position = index - _first[s] - _headers(s);
-    if (position < 0) {
+    final row = _rows[_rowOf(index)];
+    if (row.title != null) {
       return SliverGridGeometry(
-        scrollOffset: _tops[s],
+        scrollOffset: _topOf(row),
         crossAxisOffset: 0,
         mainAxisExtent: headerExtent,
-        crossAxisExtent: width,
+        crossAxisExtent: _widths[index],
       );
     }
     return SliverGridGeometry(
-      scrollOffset:
-          _tops[s] + _headers(s) * headerExtent + (position ~/ columns) * stride,
-      crossAxisOffset: focalX * (1 - zoom) + (position % columns) * stride,
-      mainAxisExtent: tile,
-      crossAxisExtent: tile,
+      scrollOffset: _topOf(row),
+      crossAxisOffset: focalX * (1 - zoom) + _x[index] * zoom,
+      mainAxisExtent: row.height * zoom,
+      crossAxisExtent: _widths[index] * zoom,
     );
   }
 
   @override
   double computeMaxScrollOffset(int childCount) => childCount == 0 ? 0 : extent;
+}
+
+/// A heading, or pictures next to each other.
+class _Row {
+  const _Row({
+    required this.first,
+    required this.top,
+    required this.headers,
+    required this.height,
+    this.title,
+  });
+
+  /// Its first child.
+  final int first;
+
+  /// Height of all pictures above it, and how many headings are among them.
+  final double top;
+  final int headers;
+  final double height;
+
+  /// The section it is the heading of.
+  final int? title;
 }
 
 class _GalleryDelegate extends SliverGridDelegate {
@@ -177,11 +235,12 @@ class GalleryZoom {
   _GallerySliverState? _grid;
 }
 
-/// Square tiles from edge to edge. Pinching a surrounding [GalleryPinch] makes them
+/// Pictures from edge to edge, in their own shapes. Pinching a surrounding [GalleryPinch] makes them
 /// larger or smaller, and what is under the fingers stays there.
 class GallerySliver extends StatefulWidget {
   const GallerySliver({
     required this.sections,
+    required this.aspects,
     required this.width,
     required this.gutter,
     required this.level,
@@ -191,17 +250,21 @@ class GallerySliver extends StatefulWidget {
     super.key,
   });
 
+  /// Keep the same lists while nothing changed: new ones are laid out again.
   final List<GallerySection> sections;
+
+  /// Width divided by height of each picture.
+  final List<double> aspects;
   final double width;
 
   /// Margin of the headings. The tiles have none.
   final double gutter;
 
-  /// How many columns, as a step from large tiles to small ones.
+  /// A step from large pictures to small ones.
   final int level;
   final ValueChanged<int> onLevel;
   final GalleryZoom zoom;
-  final Widget Function(BuildContext context, int item, double tileSize) itemBuilder;
+  final Widget Function(BuildContext context, int item, Size size) itemBuilder;
 
   @override
   State<GallerySliver> createState() => _GallerySliverState();
@@ -218,7 +281,7 @@ class _GallerySliverState extends State<GallerySliver> with TickerProviderStateM
   bool _pinching = false;
 
   // Taken when the fingers touch down.
-  double _startTile = 0;
+  double _startHeight = 0;
   double _before = 0;
   double _after = 0;
   int _anchor = 0;
@@ -247,12 +310,16 @@ class _GallerySliverState extends State<GallerySliver> with TickerProviderStateM
   @override
   void didUpdateWidget(GallerySliver oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final sameRows = identical(oldWidget.sections, widget.sections) &&
+        identical(oldWidget.aspects, widget.aspects) &&
+        oldWidget.width == widget.width &&
+        (_pinching || widget.level == _level);
     if (oldWidget.zoom != widget.zoom) {
       if (oldWidget.zoom._grid == this) oldWidget.zoom._grid = null;
       widget.zoom._grid = this;
     }
     if (oldWidget.level != widget.level && !_pinching) _level = widget.level;
-    _rebuildChildren();
+    _rebuildChildren(rows: sameRows ? _layout : null);
   }
 
   @override
@@ -263,26 +330,24 @@ class _GallerySliverState extends State<GallerySliver> with TickerProviderStateM
     super.dispose();
   }
 
-  GalleryLayout _layoutAt(int level, double zoom) => GalleryLayout(
-        sections: widget.sections,
-        width: widget.width,
-        columns: GalleryLayout.columnsAt(level, widget.width),
-        headerExtent: _headerExtent,
-        zoom: zoom,
-        focalX: _focal.dx,
-      );
-
   /// The delegate is kept while pinching, so tiles are moved and not built again.
-  void _rebuildChildren() {
-    final layout = _layout = _layoutAt(_level, _zoom);
-    final size = GalleryLayout.tileSize(widget.width, layout.columns);
+  void _rebuildChildren({GalleryLayout? rows}) {
+    final layout = _layout = (rows ??
+            GalleryLayout(
+              sections: widget.sections,
+              aspects: widget.aspects,
+              width: widget.width,
+              rowHeight: GalleryLayout.rowHeightAt(_level),
+              headerExtent: _headerExtent,
+            ))
+        .zoomed(_zoom, _focal.dx);
     _children = SliverChildBuilderDelegate(
       (context, index) {
         final item = layout.itemAt(index);
-        if (item != null) return widget.itemBuilder(context, item, size);
+        if (item != null) return widget.itemBuilder(context, item, layout.tileSize(index));
         return Padding(
           padding: EdgeInsets.fromLTRB(widget.gutter, 4, widget.gutter, 0),
-          child: SectionHeader(title: widget.sections[layout.sectionOf(index)].title!),
+          child: SectionHeader(title: layout.titleAt(index)!),
         );
       },
       childCount: layout.childCount,
@@ -301,20 +366,13 @@ class _GallerySliverState extends State<GallerySliver> with TickerProviderStateM
     _finish();
     _pinching = true;
     _focal = _inViewport(global);
-    _startTile = _layout.tile;
+    _startHeight = GalleryLayout.rowHeightAt(_level) * _zoom;
     final position = _position;
     _before = sliver.constraints.precedingScrollExtent;
     _after = position.maxScrollExtent + position.viewportDimension - _before - _layout.extent;
 
     final at = position.pixels + _focal.dy - _before;
-    final row = _layout.getMinChildIndexForScrollOffset(at.clamp(0, _layout.extent - 1));
-    final section = _layout.sectionOf(row);
-    final last = section + 1 < widget.sections.length
-        ? _layout._first[section + 1] - 1
-        : _layout.childCount - 1;
-    _anchor = _layout.itemAt(row) == null
-        ? row
-        : math.min(row + (_focal.dx / _layout.stride).floor().clamp(0, _layout.columns - 1), last);
+    _anchor = _layout.childAt(at.clamp(0, _layout.extent - 1), _focal.dx);
     final g = _layout.getGeometryForChildIndex(_anchor);
     _anchorPart = ((at - g.scrollOffset) / g.mainAxisExtent).clamp(0, 1);
     _anchorRest = at - g.scrollOffset - _anchorPart * g.mainAxisExtent;
@@ -323,17 +381,15 @@ class _GallerySliverState extends State<GallerySliver> with TickerProviderStateM
   void _update(double scale, Offset global) {
     if (!_pinching) return;
     _focal = _inViewport(global);
-    final wanted = _startTile * scale;
-    double sizeAt(int level) =>
-        GalleryLayout.tileSize(widget.width, GalleryLayout.columnsAt(level, widget.width));
-    double distance(int level) => math.log(wanted / sizeAt(level)).abs();
+    final wanted = _startHeight * scale;
+    double distance(int level) => math.log(wanted / GalleryLayout.rowHeightAt(level)).abs();
 
     var level = _level;
     for (var i = 0; i < GalleryLayout.levels; i++) {
       // A little reluctant, so that it does not flicker halfway between two sizes.
       if (distance(i) < distance(level) - 0.06) level = i;
     }
-    var zoom = wanted / sizeAt(level);
+    var zoom = wanted / GalleryLayout.rowHeightAt(level);
     final atEnd = zoom > 1 ? level == 0 : level == GalleryLayout.levels - 1;
     if (atEnd) zoom = (1 + (zoom - 1) * 0.35).clamp(0.75, 1.4);
     _apply(level, zoom);
@@ -366,7 +422,7 @@ class _GallerySliverState extends State<GallerySliver> with TickerProviderStateM
         _rebuildChildren();
         if (!MediaQuery.disableAnimationsOf(context)) _fade.forward(from: 0.35);
       } else {
-        _layout = _layoutAt(level, zoom);
+        _layout = _layout.zoomed(zoom, _focal.dx);
       }
     });
     final g = _layout.getGeometryForChildIndex(_anchor);
@@ -436,23 +492,27 @@ class _PinchRecognizer extends ScaleGestureRecognizer {
   }
 }
 
-/// Plain tiles in the shape of the gallery that is loading.
+/// Plain tiles while a gallery loads.
 class GallerySkeleton extends StatelessWidget {
   const GallerySkeleton({required this.width, required this.level, super.key});
 
   final double width;
   final int level;
 
+  static const List<double> _shapes = [0.75, 1.33, 0.75, 0.56, 1.33, 0.75, 1.78, 0.75];
+
   @override
   Widget build(BuildContext context) {
-    final columns = GalleryLayout.columnsAt(level, width);
+    final layout = GalleryLayout(
+      sections: const [(title: null, count: 32)],
+      aspects: [for (var i = 0; i < 32; i++) _shapes[i % _shapes.length]],
+      width: width,
+      rowHeight: GalleryLayout.rowHeightAt(level),
+      headerExtent: 0,
+    );
     return SliverGrid.builder(
-      itemCount: columns * 5,
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: columns,
-        mainAxisSpacing: GalleryLayout.gap,
-        crossAxisSpacing: GalleryLayout.gap,
-      ),
+      itemCount: layout.childCount,
+      gridDelegate: _GalleryDelegate(layout),
       itemBuilder: (context, _) => ColoredBox(color: context.surfaces.surfaceHigh),
     );
   }

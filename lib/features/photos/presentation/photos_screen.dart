@@ -37,6 +37,7 @@ class _PhotosScreenState extends ConsumerState<PhotosScreen> {
 
   final TextEditingController _search = TextEditingController();
   final GalleryZoom _zoom = GalleryZoom();
+  final GalleryItems _gallery = GalleryItems();
   final Set<String> _selected = <String>{};
   List<IndexedMediaItem> _visible = const <IndexedMediaItem>[];
   _PhotoTab _tab = _PhotoTab.all;
@@ -285,20 +286,10 @@ class _PhotosScreenState extends ConsumerState<PhotosScreen> {
               : const EmptyLibrary(icon: Icons.image_outlined, what: 'photos'),
       builder: (context, items) {
         _visible = items;
-        final now = DateTime.now();
-        // Newest first, so each date is one unbroken run.
-        final sections = <GallerySection>[];
-        for (final item in items) {
-          final date = DateTime.fromMillisecondsSinceEpoch(item.file.dateModifiedMs);
-          final title = AppFormatters.formatDateGroup(date, now);
-          if (sections.isNotEmpty && sections.last.title == title) {
-            sections.last = (title: title, count: sections.last.count + 1);
-          } else {
-            sections.add((title: title, count: 1));
-          }
-        }
+        _gallery.show(items, dated: true);
         return GallerySliver(
-          sections: sections,
+          sections: _gallery.sections,
+          aspects: _gallery.aspects,
           width: layout.width,
           gutter: layout.gutter,
           level: level,
@@ -312,7 +303,7 @@ class _PhotosScreenState extends ConsumerState<PhotosScreen> {
     );
   }
 
-  Widget _photo(IndexedMediaItem item, double size) {
+  Widget _photo(IndexedMediaItem item, Size size) {
     final uri = item.file.contentUri;
     final selected = _selected.contains(uri);
     return Semantics(
@@ -327,7 +318,8 @@ class _PhotosScreenState extends ConsumerState<PhotosScreen> {
           child: MediaThumb(
             contentUri: uri,
             type: MediaType.image,
-            size: size,
+            size: size.width,
+            height: size.height,
             isFavorite: item.isFavorite,
             selecting: _selected.isNotEmpty,
             selected: selected,

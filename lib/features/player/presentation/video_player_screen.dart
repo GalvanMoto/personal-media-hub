@@ -293,6 +293,10 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
                     _hideTimer?.cancel();
                     unawaited(showTracksSheet(context, ref).whenComplete(_resumeHiding));
                   }),
+                  _button(Icons.speaker_group_outlined, 'Play on', () {
+                    _hideTimer?.cancel();
+                    unawaited(showOutputsSheet(context).whenComplete(_resumeHiding));
+                  }),
                   _button(Icons.speed_rounded, 'Speed, now ${speedLabel(s.speed)}', () {
                     _hideTimer?.cancel();
                     unawaited(showSpeedSheet(context, ref).whenComplete(_resumeHiding));

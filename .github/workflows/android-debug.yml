@@ -101,7 +101,9 @@ jobs:
         with:
           path: ~/.gradle/caches/build-cache-1
           key: gradle-build-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: gradle-build-
+          restore-keys: |
+            gradle-build-debug-
+            gradle-build-
 
       - name: Prepare Flutter project
         uses: ./.github/actions/prepare
@@ -127,10 +129,20 @@ jobs:
           ./gradlew :native:storage:testDebugUnitTest :native:media:testDebugUnitTest
 
   # Runs beside the checks, so an APK can exist even when they fail: look at both.
-  build-debug-apk:
-    name: Debug APK (arm64-v8a)
+  # The release APK is the fast one for daily use. It leaves here unsigned: the key stays
+  # on the owner's computer.
+  build-apk:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Debug APK (arm64-v8a)
+            mode: debug
+          - name: Release APK, unsigned (arm64-v8a)
+            mode: release
 
     steps:
       - name: Checkout repository
@@ -148,8 +160,10 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: gradle-build-
+          key: gradle-build-${{ matrix.mode }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            gradle-build-${{ matrix.mode }}-
+            gradle-build-
 
       - name: Prepare Flutter project
         uses: ./.github/actions/prepare
@@ -168,7 +182,7 @@ jobs:
             rm -rf /tmp/flutter_tpl
           fi
 
-      - name: Resolve version & build arm64-v8a debug APK
+      - name: Resolve version & build arm64-v8a APK
         id: build_apk
         run: |
           APP_VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
@@ -177,13 +191,13 @@ jobs:
           echo "build_number=${BUILD_NUMBER}" >> "$GITHUB_OUTPUT"
 
           flutter build apk \
-            --debug \
+            --${{ matrix.mode }} \
             --target-platform android-arm64 \
             --build-name="${APP_VERSION}" \
             --build-number="${BUILD_NUMBER}"
 
-          APK_SRC="build/app/outputs/flutter-apk/app-debug.apk"
-          APK_DST="build/app/outputs/flutter-apk/personal-media-hub-v${APP_VERSION}-b${BUILD_NUMBER}-arm64-debug.apk"
+          APK_SRC=$(ls build/app/outputs/flutter-apk/app-${{ matrix.mode }}*.apk | head -n 1)
+          APK_DST="build/app/outputs/flutter-apk/personal-media-hub-v${APP_VERSION}-b${BUILD_NUMBER}-arm64-${{ matrix.mode }}.apk"
           mv "$APK_SRC" "$APK_DST"
           echo "apk_path=${APK_DST}" >> "$GITHUB_OUTPUT"
           ls -lh "$APK_DST"
@@ -194,7 +208,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-${{ github.run_id }}-${{ github.run_attempt }}
+          key: gradle-build-${{ matrix.mode }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Inspect ELF 16 KB page-size alignment
         if: always() && steps.build_apk.outputs.apk_path != ''
@@ -218,10 +232,10 @@ jobs:
             echo "- No native \`lib/arm64-v8a/*.so\` libraries found." >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Upload debug APK artifact
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: personal-media-hub-debug-arm64-b${{ steps.build_apk.outputs.build_number }}
+          name: personal-media-hub-${{ matrix.mode }}-arm64-b${{ steps.build_apk.outputs.build_number }}
           path: ${{ steps.build_apk.outputs.apk_path }}
           retention-days: 14
           if-no-files-found: error
@@ -234,5 +248,5 @@ jobs:
             echo "- **Status (this job only):** \`${{ job.status }}\`"
             echo "- **Version:** \`${{ steps.build_apk.outputs.app_version }} (${{ steps.build_apk.outputs.build_number }})\`"
             echo "- **Commit:** \`${{ github.sha }}\`"
-            echo "- **Target:** Android \`arm64-v8a\` debug APK (no emulator used)"
+            echo "- **Target:** Android \`arm64-v8a\` ${{ matrix.mode }} APK (no emulator used)"
           } >> "$GITHUB_STEP_SUMMARY"

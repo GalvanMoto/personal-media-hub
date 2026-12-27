@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -26,7 +27,7 @@ class RealThumbnail extends ConsumerStatefulWidget {
   final IconData fallbackIcon;
   final double iconSize;
 
-  /// Width it is shown at. Small tiles then load small pictures and large tiles sharp ones.
+  /// Longest side it is shown at. Small tiles then load small pictures and large tiles sharp ones.
   final double? size;
 
   static const List<int> _edges = [192, 320, 512, 768, 1024];
@@ -47,6 +48,26 @@ class RealThumbnail extends ConsumerStatefulWidget {
 class _RealThumbnailState extends ConsumerState<RealThumbnail> {
   /// Already on screen, so a sharper version replaces it without fading in again.
   bool _shown = false;
+  Timer? _later;
+
+  @override
+  void dispose() {
+    _later?.cancel();
+    super.dispose();
+  }
+
+  /// Tiles that fly past are not worth loading; the ones it stops at come first then.
+  bool _fliesPast(ThumbnailRequest request) {
+    if (ref.exists(thumbnailPathProvider(request)) ||
+        !Scrollable.recommendDeferredLoadingForContext(context)) {
+      return false;
+    }
+    _later ??= Timer(const Duration(milliseconds: 60), () {
+      _later = null;
+      if (mounted) setState(() {});
+    });
+    return true;
+  }
 
   @override
   void didUpdateWidget(RealThumbnail oldWidget) {
@@ -64,15 +85,14 @@ class _RealThumbnailState extends ConsumerState<RealThumbnail> {
       MediaQuery.devicePixelRatioOf(context),
       high: high,
     );
-    final loaded = ref.watch(
-      thumbnailPathProvider(
-        ThumbnailRequest(
-          contentUri: widget.contentUri,
-          mediaType: widget.mediaType,
-          edgePx: edge,
-        ),
-      ),
+    final request = ThumbnailRequest(
+      contentUri: widget.contentUri,
+      mediaType: widget.mediaType,
+      edgePx: edge,
     );
+    final loaded = _fliesPast(request)
+        ? const AsyncLoading<String?>()
+        : ref.watch(thumbnailPathProvider(request));
     final surfaces = context.surfaces;
     final path =
         loaded.asData?.value ?? ref.read(shownThumbnailsProvider).pathFor(widget.contentUri);

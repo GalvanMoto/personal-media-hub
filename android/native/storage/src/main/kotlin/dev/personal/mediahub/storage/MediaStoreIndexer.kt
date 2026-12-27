@@ -33,7 +33,7 @@ class MediaStoreIndexer(
     private val running = AtomicBoolean(false)
 
     companion object {
-        private const val BATCH_SIZE = 100
+        private const val BATCH_SIZE = 250
     }
 
     fun startScan(
@@ -186,6 +186,9 @@ class MediaStoreIndexer(
             add(MediaStore.Video.Media.DURATION)
             add(MediaStore.Video.Media.WIDTH)
             add(MediaStore.Video.Media.HEIGHT)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                add(MediaStore.MediaColumns.ORIENTATION)
+            }
             add(MediaStore.Video.Media.DATE_ADDED)
             add(MediaStore.Video.Media.DATE_MODIFIED)
             add(MediaStore.Video.Media.BUCKET_ID)
@@ -217,6 +220,7 @@ class MediaStoreIndexer(
             val durIdx = cursor.getColumnIndex(MediaStore.Video.Media.DURATION)
             val wIdx = cursor.getColumnIndex(MediaStore.Video.Media.WIDTH)
             val hIdx = cursor.getColumnIndex(MediaStore.Video.Media.HEIGHT)
+            val turnIdx = cursor.getColumnIndex("orientation")
             val addedIdx = cursor.getColumnIndex(MediaStore.Video.Media.DATE_ADDED)
             val modIdx = cursor.getColumnIndex(MediaStore.Video.Media.DATE_MODIFIED)
             val bucketIdIdx = cursor.getColumnIndex(MediaStore.Video.Media.BUCKET_ID)
@@ -244,6 +248,11 @@ class MediaStoreIndexer(
                     continue
                 }
 
+                val size = shownSize(
+                    cursor.safeNullableInt(wIdx),
+                    cursor.safeNullableInt(hIdx),
+                    cursor.safeNullableInt(turnIdx),
+                )
                 val displayName = cursor.safeString(nameIdx) ?: "video_$id"
                 val title = titleFromFileName(displayName)
                 val bucketName = cursor.safeString(bucketNameIdx) ?: "Videos"
@@ -260,8 +269,8 @@ class MediaStoreIndexer(
                         "mimeType" to (cursor.safeString(mimeIdx) ?: "video/*"),
                         "sizeBytes" to cursor.safeLong(sizeIdx),
                         "durationMs" to cursor.safeNullableLong(durIdx),
-                        "widthPx" to cursor.safeNullableInt(wIdx),
-                        "heightPx" to cursor.safeNullableInt(hIdx),
+                        "widthPx" to size.first,
+                        "heightPx" to size.second,
                         "dateAddedMs" to cursor.safeLong(addedIdx) * 1000L,
                         "dateModifiedMs" to cursor.safeLong(modIdx) * 1000L,
                         "generationModified" to (if (gen > 0L) gen else null),
@@ -415,6 +424,7 @@ class MediaStoreIndexer(
             add(MediaStore.Images.Media.SIZE)
             add(MediaStore.Images.Media.WIDTH)
             add(MediaStore.Images.Media.HEIGHT)
+            add(MediaStore.Images.Media.ORIENTATION)
             add(MediaStore.Images.Media.DATE_ADDED)
             add(MediaStore.Images.Media.DATE_MODIFIED)
             add(MediaStore.Images.Media.BUCKET_ID)
@@ -445,6 +455,7 @@ class MediaStoreIndexer(
             val sizeIdx = cursor.getColumnIndex(MediaStore.Images.Media.SIZE)
             val wIdx = cursor.getColumnIndex(MediaStore.Images.Media.WIDTH)
             val hIdx = cursor.getColumnIndex(MediaStore.Images.Media.HEIGHT)
+            val turnIdx = cursor.getColumnIndex(MediaStore.Images.Media.ORIENTATION)
             val addedIdx = cursor.getColumnIndex(MediaStore.Images.Media.DATE_ADDED)
             val modIdx = cursor.getColumnIndex(MediaStore.Images.Media.DATE_MODIFIED)
             val bucketIdIdx = cursor.getColumnIndex(MediaStore.Images.Media.BUCKET_ID)
@@ -472,6 +483,11 @@ class MediaStoreIndexer(
                     continue
                 }
 
+                val size = shownSize(
+                    cursor.safeNullableInt(wIdx),
+                    cursor.safeNullableInt(hIdx),
+                    cursor.safeNullableInt(turnIdx),
+                )
                 val displayName = cursor.safeString(nameIdx) ?: "image_$id"
                 val title = titleFromFileName(displayName)
                 val bucketName = cursor.safeString(bucketNameIdx) ?: "Photos"
@@ -487,8 +503,8 @@ class MediaStoreIndexer(
                         "title" to title,
                         "mimeType" to (cursor.safeString(mimeIdx) ?: "image/*"),
                         "sizeBytes" to cursor.safeLong(sizeIdx),
-                        "widthPx" to cursor.safeNullableInt(wIdx),
-                        "heightPx" to cursor.safeNullableInt(hIdx),
+                        "widthPx" to size.first,
+                        "heightPx" to size.second,
                         "dateAddedMs" to cursor.safeLong(addedIdx) * 1000L,
                         "dateModifiedMs" to cursor.safeLong(modIdx) * 1000L,
                         "generationModified" to (if (gen > 0L) gen else null),

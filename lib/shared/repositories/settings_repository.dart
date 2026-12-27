@@ -57,6 +57,8 @@ class DriftSettingsRepository implements SettingsRepository {
         ? const <String>[]
         : recentRaw.whereType<String>().take(AppConstants.maxRecentSearches).toList();
 
+    final indexed = await read<int>(AppConstants.settingIndexVersion) == AppConstants.indexVersion;
+
     return AppPreferences(
       themePreset: AppThemePreset.fromStorageKey(await read<String>(AppConstants.settingThemeMode)),
       accentColor: AppAccentColor.fromStorageKey(await read<String>(AppConstants.settingAccentColor)),
@@ -71,9 +73,9 @@ class DriftSettingsRepository implements SettingsRepository {
       scanNotificationsEnabled:
           await read<bool>(AppConstants.settingScanNotifications) ?? true,
       lastScanAtMs: await read<int>(AppConstants.settingLastScanAtMs),
-      lastVideoGen: await read<int>(AppConstants.settingLastVideoGen),
-      lastAudioGen: await read<int>(AppConstants.settingLastAudioGen),
-      lastImageGen: await read<int>(AppConstants.settingLastImageGen),
+      lastVideoGen: indexed ? await read<int>(AppConstants.settingLastVideoGen) : null,
+      lastAudioGen: indexed ? await read<int>(AppConstants.settingLastAudioGen) : null,
+      lastImageGen: indexed ? await read<int>(AppConstants.settingLastImageGen) : null,
       recentSearches: recent,
     );
   }

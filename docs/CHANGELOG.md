@@ -4,6 +4,13 @@ All notable changes are recorded here (Keep a Changelog format).
 
 ## [Unreleased]
 
+### Real shapes, speed and several devices (2026-12-27)
+- Photos and Videos show every picture in its own shape instead of cropping it to a square. Rows always fill the width. Pinching works as before, in five sizes. Only very long pictures are still cropped a little.
+- Pictures and videos stored on their side are now measured the way they are shown. The next scan reads all files once more for this.
+- Faster: a scan saves files in batches of 250 instead of asking the database about each one, the next page of a gallery loads four screens ahead, pictures just outside the screen are prepared, and tiles that fly past in a fast scroll are not loaded.
+- "Play on" in both players sends the sound to several devices at once: the phone, wired or USB headphones, and one Bluetooth device. Copies are kept in step with the main device by measuring what is heard; Bluetooth devices that report their delay wrongly can still be slightly off. Android gives apps one classic Bluetooth device at a time, so for two Bluetooth headphones the sheet opens Android's own audio sharing, which needs LE Audio.
+- GitHub also builds an unsigned release APK, which runs much faster than the debug one.
+
 ### Gallery (2026-12-27)
 - Pinch anywhere in Photos or Videos to change the tile size, in five steps. The tiles follow the fingers, what is under them stays there, and the size is remembered for each screen.
 - Photos and videos are square tiles from edge to edge, without rounded corners. Large video tiles show the name; the list view and "More" (hold a video) have the rest.

@@ -28,6 +28,7 @@ import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegAudioRenderer
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
+    private var sharedPlayer: ExoPlayer? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -40,6 +41,8 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
+        SharedOutputs.attach(this, player)
+        sharedPlayer = player
         val builder = MediaSession.Builder(this, player).setCallback(OwnItemsOnly(packageName))
         packageManager.getLaunchIntentForPackage(packageName)?.let { intent ->
             builder.setSessionActivity(
@@ -54,6 +57,8 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         isRunning = false
+        sharedPlayer?.let(SharedOutputs::detach)
+        sharedPlayer = null
         session?.run {
             player.release()
             release()
@@ -101,6 +106,13 @@ private class PlaybackRenderersFactory(context: Context) : DefaultRenderersFacto
     init {
         setEnableDecoderFallback(true)
     }
+
+    override fun buildAudioSink(
+        context: Context,
+        enableFloatOutput: Boolean,
+        enableAudioOutputPlaybackParams: Boolean,
+    ): AudioSink? = super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams)
+        ?.let(::SharingAudioSink)
 
     override fun buildAudioRenderers(
         context: Context,

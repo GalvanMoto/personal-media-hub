@@ -15,6 +15,11 @@ final playbackPlatformProvider = Provider<PlaybackPlatform>((ref) => PigeonPlayb
 final playerProvider =
     NotifierProvider<PlayerController, PlayerSnapshot>(PlayerController.new);
 
+/// Devices sound can go to. The player reports when one is connected or removed.
+final audioOutputsProvider = FutureProvider.autoDispose<List<AudioOutputDto>>(
+  (ref) => ref.watch(playbackPlatformProvider).audioOutputs(),
+);
+
 final isFavoriteProvider = StreamProvider.autoDispose.family<bool, String>(
   (ref, fileId) => ref.watch(mediaLibraryDaoProvider).watchIsFavorite(fileId),
 );
@@ -220,6 +225,14 @@ class PlayerController extends Notifier<PlayerSnapshot> {
   Future<void> selectTrack(PlayerTrack track) => _platform.selectTrack(track.id);
   Future<void> disableSubtitles() => _platform.disableSubtitles();
 
+  /// Plays on all devices in [ids] at once. None leaves the choice to Android.
+  Future<void> chooseOutputs(Set<int> ids) async {
+    await _platform.chooseAudioOutputs(ids.toList());
+    if (ref.mounted) ref.invalidate(audioOutputsProvider);
+  }
+
+  Future<void> openBluetoothSharing() => _platform.openBluetoothSharing();
+
   Future<void> cycleRepeat() => _platform.setRepeatMode(
         switch (state.repeat) {
           RepeatModeDto.off => RepeatModeDto.all,
@@ -257,6 +270,8 @@ class PlayerController extends Notifier<PlayerSnapshot> {
         }
       case 'cues':
         state = state.withSubtitle(event['text'] as String? ?? '');
+      case 'outputs':
+        ref.invalidate(audioOutputsProvider);
       case 'lost':
         unawaited(_save());
         state = const PlayerSnapshot();

@@ -121,6 +121,12 @@ class NowPlayingScreen extends ConsumerWidget {
           onPressed: () => unawaited(Navigator.of(context).maybePop()),
         ),
         const Spacer(),
+        RoundIconButton(
+          icon: Icons.speaker_group_outlined,
+          tooltip: 'Play on',
+          onPressed: () => unawaited(showOutputsSheet(context)),
+        ),
+        const SizedBox(width: AppSpacing.xs),
         if (s.items.length > 1)
           RoundIconButton(
             icon: Icons.queue_music_rounded,

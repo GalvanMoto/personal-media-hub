@@ -40,6 +40,7 @@ class _VideosScreenState extends ConsumerState<VideosScreen> {
 
   final TextEditingController _search = TextEditingController();
   final GalleryZoom _zoom = GalleryZoom();
+  final GalleryItems _gallery = GalleryItems();
   final Set<String> _selected = <String>{};
   List<IndexedMediaItem> _visible = const <IndexedMediaItem>[];
   _VideoTab _tab = _VideoTab.all;
@@ -351,25 +352,29 @@ class _VideosScreenState extends ConsumerState<VideosScreen> {
   void _tap(IndexedMediaItem item) =>
       _selected.isEmpty ? _open(item) : _toggle(item.file.contentUri);
 
-  Widget _grid(PageLayout layout, List<IndexedMediaItem> items, int level) => GallerySliver(
-        sections: [(title: null, count: items.length)],
-        width: layout.width,
-        gutter: layout.gutter,
-        level: level,
-        zoom: _zoom,
-        onLevel: (level) => unawaited(
-          ref.read(appPreferencesProvider.notifier).setVideoGridLevel(level),
-        ),
-        itemBuilder: (_, i, size) => _tile(items[i], size),
-      );
+  Widget _grid(PageLayout layout, List<IndexedMediaItem> items, int level) {
+    _gallery.show(items, dated: false);
+    return GallerySliver(
+      sections: _gallery.sections,
+      aspects: _gallery.aspects,
+      width: layout.width,
+      gutter: layout.gutter,
+      level: level,
+      zoom: _zoom,
+      onLevel: (level) => unawaited(
+        ref.read(appPreferencesProvider.notifier).setVideoGridLevel(level),
+      ),
+      itemBuilder: (_, i, size) => _tile(items[i], size),
+    );
+  }
 
-  Widget _tile(IndexedMediaItem item, double size) {
+  Widget _tile(IndexedMediaItem item, Size size) {
     final f = item.file;
     final selected = _selected.contains(f.contentUri);
     return Semantics(
       button: true,
       selected: selected,
-      label: size < _namedFrom ? f.title : null,
+      label: size.width < _namedFrom ? f.title : null,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => _tap(item),
@@ -378,8 +383,9 @@ class _VideosScreenState extends ConsumerState<VideosScreen> {
           contentUri: f.contentUri,
           type: MediaType.video,
           durationMs: f.durationMs,
-          caption: size < _namedFrom ? null : f.title,
-          size: size,
+          caption: size.width < _namedFrom ? null : f.title,
+          size: size.width,
+          height: size.height,
           isFavorite: item.isFavorite,
           selecting: _selected.isNotEmpty,
           selected: selected,

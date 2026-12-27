@@ -168,6 +168,24 @@ void main() {
     await back(tester);
   });
 
+  testWidgets('sound can go to several devices, and back to automatic', (tester) async {
+    await start(tester, 'Music');
+    await tap(tester, find.text('Nine Lanterns'));
+    await tap(tester, inMini(find.text('Nine Lanterns')));
+    await tap(tester, find.byTooltip('Play on'));
+    await tap(tester, find.text('Buds'));
+    await tap(tester, find.text('This phone'));
+    expect([for (final o in playback.outputs) if (o.selected) o.id], [1, 2]);
+
+    playback.unplug(2);
+    await tester.pumpAndSettle();
+    expect(find.text('Buds'), findsNothing);
+    await tap(tester, find.text('Automatic'));
+    expect(playback.outputs.any((o) => o.selected), isFalse);
+    await tap(tester, find.text('Two Bluetooth headphones'));
+    expect(playback.sharingOpened, 1);
+  });
+
   testWidgets('a video that cannot play says so and offers another app', (tester) async {
     playback.extra = {'playing': false, 'error': 'unsupported'};
     await start(tester, 'Videos');

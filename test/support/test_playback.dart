@@ -129,6 +129,31 @@ class TestPlayback implements PlaybackPlatform {
   @override
   Future<void> disableSubtitles() async => selectedTracks.add('off');
 
+  List<AudioOutputDto> outputs = [
+    AudioOutputDto(id: 1, name: 'CPH', kind: AudioOutputKindDto.speaker, selected: false),
+    AudioOutputDto(id: 2, name: 'Buds', kind: AudioOutputKindDto.bluetooth, selected: false),
+  ];
+  int sharingOpened = 0;
+
+  @override
+  Future<List<AudioOutputDto>> audioOutputs() async => outputs;
+
+  @override
+  Future<void> chooseAudioOutputs(List<int> ids) async {
+    outputs = [
+      for (final o in outputs)
+        AudioOutputDto(id: o.id, name: o.name, kind: o.kind, selected: ids.contains(o.id)),
+    ];
+  }
+
+  @override
+  Future<void> openBluetoothSharing() async => sharingOpened++;
+
+  void unplug(int id) {
+    outputs = outputs.where((o) => o.id != id).toList();
+    _events.add({'type': 'outputs'});
+  }
+
   @override
   Future<void> stop() async {
     items = const [];

@@ -146,6 +146,16 @@ class MediaLibraryDao extends DatabaseAccessor<AppDatabase> with _$MediaLibraryD
 
     await transaction(() async {
       final folderIdCache = <String, String>{};
+      // Read and written for the whole batch at once: a query per file is what makes
+      // the first scan of a large library slow.
+      final known = {
+        for (final row in await (select(mediaFiles)
+              ..where((m) => m.contentUri.isIn([for (final r in rawItems) r['contentUri']! as String])))
+            .get())
+          row.contentUri: row,
+      };
+      final files = <MediaFilesCompanion>[];
+      final details = <MediaMetadatasCompanion>[];
 
       for (final raw in rawItems) {
         final folderUri = raw['folderUri'] as String?;
@@ -186,12 +196,10 @@ class MediaLibraryDao extends DatabaseAccessor<AppDatabase> with _$MediaLibraryD
 
         final contentUri = raw['contentUri'] as String;
         final mediaType = MediaType.fromKey(raw['mediaType'] as String);
-        final existingFile = await (select(mediaFiles)
-              ..where((m) => m.contentUri.equals(contentUri)))
-            .getSingleOrNull();
+        final existingFile = known[contentUri];
 
         final fileId = existingFile?.id ?? newRecordId();
-        final fileCompanion = MediaFilesCompanion(
+        files.add(MediaFilesCompanion(
           id: Value(fileId),
           contentUri: Value(contentUri),
           mediaStoreId: Value((raw['mediaStoreId'] as num?)?.toInt()),
@@ -210,11 +218,9 @@ class MediaLibraryDao extends DatabaseAccessor<AppDatabase> with _$MediaLibraryD
           isMissing: const Value(false),
           createdAtMs: Value(existingFile?.createdAtMs ?? nowMs),
           updatedAtMs: Value(nowMs),
-        );
+        ));
 
-        await into(mediaFiles).insertOnConflictUpdate(fileCompanion);
-
-        await into(mediaMetadatas).insertOnConflictUpdate(
+        details.add(
           MediaMetadatasCompanion(
             mediaFileId: Value(fileId),
             artist: Value(raw['artist'] as String?),
@@ -227,6 +233,11 @@ class MediaLibraryDao extends DatabaseAccessor<AppDatabase> with _$MediaLibraryD
           ),
         );
       }
+      await batch((b) {
+        b
+          ..insertAllOnConflictUpdate(mediaFiles, files)
+          ..insertAllOnConflictUpdate(mediaMetadatas, details);
+      });
     });
   }
 

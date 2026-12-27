@@ -2,9 +2,11 @@ package dev.personal.mediahub.media
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.view.SurfaceView
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
@@ -60,6 +62,24 @@ class PlaybackClient(private val context: Context) {
         override fun onCues(cueGroup: CueGroup) {
             val text = cueGroup.cues.mapNotNull { it.text?.toString() }.joinToString("\n")
             sink?.invoke(mapOf("type" to "cues", "text" to text))
+        }
+    }
+
+    fun outputs(): List<SoundOutput> {
+        SharedOutputs.watch(context)
+        SharedOutputs.onChange = { sink?.invoke(mapOf("type" to "outputs")) }
+        return SharedOutputs.list(context)
+    }
+
+    fun chooseOutputs(ids: Set<Int>) = SharedOutputs.choose(context, ids)
+
+    /** Android's page for playing to two LE Audio devices, or else its Bluetooth page. */
+    fun openBluetoothSharing() {
+        for (action in listOf(AUDIO_SHARING_SETTINGS, Settings.ACTION_BLUETOOTH_SETTINGS)) {
+            val opened = runCatching {
+                context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.isSuccess
+            if (opened) return
         }
     }
 
@@ -194,6 +214,7 @@ class PlaybackClient(private val context: Context) {
     /** Lets go of the player. Music that is playing carries on in the service. */
     fun release() {
         sink = null
+        SharedOutputs.onChange = null
         main.removeCallbacks(tick)
         waiting.clear()
         controller?.removeListener(listener)
@@ -325,5 +346,6 @@ class PlaybackClient(private val context: Context) {
 
     private companion object {
         const val TICK_MS = 500L
+        const val AUDIO_SHARING_SETTINGS = "com.android.settings.BLUETOOTH_AUDIO_SHARING_SETTINGS"
     }
 }

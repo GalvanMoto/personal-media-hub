@@ -323,6 +323,12 @@ List<Map<String, Object?>> sampleLibrary() {
       'audio' => ('mp3', 'audio/mpeg'),
       _ => ('jpg', 'image/jpeg'),
     };
+    // Upright, wide and screenshot shapes, as on a real phone.
+    final shape = switch (type) {
+      'audio' => null,
+      'video' => id.isEven ? (1080, 1920) : (1920, 1080),
+      _ => const [(4000, 3000), (3000, 4000), (1080, 2400), (4000, 2250)][id % 4],
+    };
     return <String, Object?>{
       'mediaType': type,
       'contentUri': 'content://media/$type/$id',
@@ -332,8 +338,8 @@ List<Map<String, Object?>> sampleLibrary() {
       'mimeType': mime,
       'sizeBytes': size,
       'durationMs': durationMs,
-      'widthPx': type == 'audio' ? null : 4000,
-      'heightPx': type == 'audio' ? null : 3000,
+      'widthPx': shape?.$1,
+      'heightPx': shape?.$2,
       'dateAddedMs': at(hoursAgo),
       'dateModifiedMs': at(hoursAgo),
       'folderUri': 'mediastore://$type/$folder',

@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/database/app_database.dart';
 import '../../core/database/converters.dart';
 import '../../core/database/daos/media_library_dao.dart';
 import '../../core/di/providers.dart';
@@ -13,6 +16,7 @@ import '../media_actions.dart';
 import 'action_sheets.dart';
 import 'app_empty_state.dart';
 import 'app_page.dart';
+import 'gallery_grid.dart';
 import 'glass.dart';
 import 'real_thumbnail.dart';
 
@@ -94,6 +98,53 @@ class _MediaFeedState extends ConsumerState<MediaFeed> {
         return widget.builder(context, items);
       },
     );
+  }
+}
+
+/// Headings and picture shapes for a gallery of [items]. Kept while the items stay the
+/// same, so a tap or a pinch does not lay out thousands of pictures again.
+class GalleryItems {
+  List<IndexedMediaItem>? _items;
+  DateTime? _day;
+  bool _dated = false;
+  List<GallerySection> sections = const [];
+  List<double> aspects = const [];
+
+  /// With [dated], items have to be sorted by date, so each date is one unbroken run.
+  void show(List<IndexedMediaItem> items, {required bool dated}) {
+    final now = DateTime.now();
+    final day = DateTime(now.year, now.month, now.day);
+    if (identical(items, _items) && _day == day && _dated == dated) return;
+    _items = items;
+    _day = day;
+    _dated = dated;
+    aspects = [for (final item in items) aspectOf(item.file)];
+    if (!dated) {
+      sections = [(title: null, count: items.length)];
+      return;
+    }
+    final runs = <GallerySection>[];
+    DateTime? last;
+    for (final item in items) {
+      final at = DateTime.fromMillisecondsSinceEpoch(item.file.dateModifiedMs);
+      final sameDay =
+          last != null && at.year == last.year && at.month == last.month && at.day == last.day;
+      last = at;
+      final title = sameDay ? runs.last.title : AppFormatters.formatDateGroup(at, now);
+      if (runs.isNotEmpty && runs.last.title == title) {
+        runs.last = (title: title, count: runs.last.count + 1);
+      } else {
+        runs.add((title: title, count: 1));
+      }
+    }
+    sections = runs;
+  }
+
+  static double aspectOf(MediaFileRow file) {
+    final width = file.widthPx ?? 0;
+    final height = file.heightPx ?? 0;
+    if (width > 0 && height > 0) return width / height;
+    return file.mediaType == MediaType.video ? 16 / 9 : 1;
   }
 }
 
@@ -186,6 +237,7 @@ class MediaThumb extends StatelessWidget {
     this.durationMs,
     this.caption,
     this.size,
+    this.height,
     this.isFavorite = false,
     this.selecting = false,
     this.selected = false,
@@ -203,6 +255,9 @@ class MediaThumb extends StatelessWidget {
 
   /// Width of the tile, so it loads a picture that is just sharp enough.
   final double? size;
+
+  /// Height of the tile, when it is not square.
+  final double? height;
   final bool isFavorite;
   final bool selecting;
   final bool selected;
@@ -249,7 +304,7 @@ class MediaThumb extends StatelessWidget {
             borderRadius: borderRadius,
             fallbackIcon: iconFor(type),
             iconSize: iconSize,
-            size: size,
+            size: width == null ? null : math.max(width, height ?? 0),
           ),
         ),
         if (caption != null)

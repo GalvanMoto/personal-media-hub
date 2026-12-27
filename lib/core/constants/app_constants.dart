@@ -23,6 +23,11 @@ abstract final class AppConstants {
 
   static const String settingLastScanAtMs = 'sync.last_scan_at_ms';
   static const String settingLastVideoGen = 'sync.last_video_gen';
+  static const String settingIndexVersion = 'sync.index_version';
+
+  /// Raise it when files are read differently, so that the next scan reads all of them.
+  /// 2: the size of a picture is the one it is shown at, not the one it is stored at.
+  static const int indexVersion = 2;
   static const String settingLastAudioGen = 'sync.last_audio_gen';
   static const String settingLastImageGen = 'sync.last_image_gen';
 

@@ -31,6 +31,11 @@ abstract interface class PlaybackPlatform {
   Future<void> disableSubtitles();
   Future<void> stop();
 
+  /// Devices sound can go to now. An `outputs` event tells when they change.
+  Future<List<AudioOutputDto>> audioOutputs();
+  Future<void> chooseAudioOutputs(List<int> ids);
+  Future<void> openBluetoothSharing();
+
   /// Where the picture of the playing video appears.
   Widget videoSurface();
 }
@@ -93,6 +98,15 @@ class PigeonPlaybackPlatform implements PlaybackPlatform {
 
   @override
   Future<void> stop() => _api.stop();
+
+  @override
+  Future<List<AudioOutputDto>> audioOutputs() => _api.audioOutputs();
+
+  @override
+  Future<void> chooseAudioOutputs(List<int> ids) => _api.chooseAudioOutputs(ids);
+
+  @override
+  Future<void> openBluetoothSharing() => _api.openBluetoothSharing();
 
   /// A real SurfaceView in the window. The cheaper ways of embedding a view copy the
   /// picture through a texture, which loses HDR.
