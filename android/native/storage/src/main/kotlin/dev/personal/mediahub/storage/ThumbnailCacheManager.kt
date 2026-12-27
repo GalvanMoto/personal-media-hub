@@ -37,6 +37,7 @@ class ThumbnailCacheManager(private val context: Context) {
         val bitmap = when (mediaType) {
             "audio" -> decodeAudioArtwork(uri, safeW, safeH)
             "video" -> decodeThumbnail(uri, safeW, safeH, isVideo = true)
+                ?.let { replaceBlackFrame(it, uri, safeW, safeH) }
             else -> decodeThumbnail(uri, safeW, safeH, isVideo = false)
         } ?: return null
 
@@ -102,6 +103,56 @@ class ThumbnailCacheManager(private val context: Context) {
         }
         return runCatching { decodeDownsampledLegacy(uri, maxOf(w, h)) }.getOrNull()
     }
+
+    /** Films often open on black, so later frames are tried before settling for one. */
+    private fun replaceBlackFrame(first: Bitmap, uri: Uri, w: Int, h: Int): Bitmap {
+        if (!isBlack(first)) return first
+        val better = runCatching {
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(context, uri)
+                val durationMs = retriever
+                    .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                    ?.toLongOrNull() ?: 0L
+                fallbackFramePositions.firstNotNullOfOrNull { position ->
+                    val frame = frameAt(retriever, (durationMs * 1000 * position).toLong(), w, h)
+                    if (frame != null && isBlack(frame)) {
+                        frame.recycle()
+                        null
+                    } else {
+                        frame
+                    }
+                }
+            } finally {
+                retriever.release()
+            }
+        }.getOrNull() ?: return first
+        first.recycle()
+        return better
+    }
+
+    private fun frameAt(retriever: MediaMetadataRetriever, timeUs: Long, w: Int, h: Int): Bitmap? {
+        val option = MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            retriever.getScaledFrameAtTime(timeUs, option, w, h)
+        } else {
+            retriever.getFrameAtTime(timeUs, option)
+        }
+    }
+
+    private fun isBlack(bitmap: Bitmap): Boolean = runCatching {
+        val readable = if (bitmap.config == Bitmap.Config.HARDWARE) {
+            bitmap.copy(Bitmap.Config.ARGB_8888, false)
+        } else {
+            bitmap
+        }
+        val sample = Bitmap.createScaledBitmap(readable, 16, 16, true)
+        val pixels = IntArray(16 * 16)
+        sample.getPixels(pixels, 0, 16, 0, 0, 16, 16)
+        if (sample !== readable) sample.recycle()
+        if (readable !== bitmap) readable.recycle()
+        isNearlyBlack(pixels)
+    }.getOrDefault(false)
 
     private fun decodeAudioArtwork(uri: Uri, w: Int, h: Int): Bitmap? {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

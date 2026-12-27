@@ -181,7 +181,6 @@ class MediaStoreIndexer(
         val projection = buildList {
             add(MediaStore.Video.Media._ID)
             add(MediaStore.Video.Media.DISPLAY_NAME)
-            add(MediaStore.Video.Media.TITLE)
             add(MediaStore.Video.Media.MIME_TYPE)
             add(MediaStore.Video.Media.SIZE)
             add(MediaStore.Video.Media.DURATION)
@@ -213,7 +212,6 @@ class MediaStoreIndexer(
         )?.use { cursor ->
             val idIdx = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
             val nameIdx = cursor.getColumnIndex(MediaStore.Video.Media.DISPLAY_NAME)
-            val titleIdx = cursor.getColumnIndex(MediaStore.Video.Media.TITLE)
             val mimeIdx = cursor.getColumnIndex(MediaStore.Video.Media.MIME_TYPE)
             val sizeIdx = cursor.getColumnIndex(MediaStore.Video.Media.SIZE)
             val durIdx = cursor.getColumnIndex(MediaStore.Video.Media.DURATION)
@@ -247,8 +245,7 @@ class MediaStoreIndexer(
                 }
 
                 val displayName = cursor.safeString(nameIdx) ?: "video_$id"
-                val title = cursor.safeString(titleIdx)?.takeIf { it.isNotBlank() }
-                    ?: displayName.substringBeforeLast('.')
+                val title = titleFromFileName(displayName)
                 val bucketName = cursor.safeString(bucketNameIdx) ?: "Videos"
                 val relPath = cursor.safeString(relPathIdx) ?: bucketName
                 val bucketId = cursor.safeString(bucketIdIdx) ?: bucketName
@@ -414,7 +411,6 @@ class MediaStoreIndexer(
         val projection = buildList {
             add(MediaStore.Images.Media._ID)
             add(MediaStore.Images.Media.DISPLAY_NAME)
-            add(MediaStore.Images.Media.TITLE)
             add(MediaStore.Images.Media.MIME_TYPE)
             add(MediaStore.Images.Media.SIZE)
             add(MediaStore.Images.Media.WIDTH)
@@ -445,7 +441,6 @@ class MediaStoreIndexer(
         )?.use { cursor ->
             val idIdx = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
             val nameIdx = cursor.getColumnIndex(MediaStore.Images.Media.DISPLAY_NAME)
-            val titleIdx = cursor.getColumnIndex(MediaStore.Images.Media.TITLE)
             val mimeIdx = cursor.getColumnIndex(MediaStore.Images.Media.MIME_TYPE)
             val sizeIdx = cursor.getColumnIndex(MediaStore.Images.Media.SIZE)
             val wIdx = cursor.getColumnIndex(MediaStore.Images.Media.WIDTH)
@@ -478,8 +473,7 @@ class MediaStoreIndexer(
                 }
 
                 val displayName = cursor.safeString(nameIdx) ?: "image_$id"
-                val title = cursor.safeString(titleIdx)?.takeIf { it.isNotBlank() }
-                    ?: displayName.substringBeforeLast('.')
+                val title = titleFromFileName(displayName)
                 val bucketName = cursor.safeString(bucketNameIdx) ?: "Photos"
                 val relPath = cursor.safeString(relPathIdx) ?: bucketName
                 val bucketId = cursor.safeString(bucketIdIdx) ?: bucketName

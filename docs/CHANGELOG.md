@@ -16,6 +16,10 @@ All notable changes are recorded here (Keep a Changelog format).
 - The photo viewer swipes between photos, zooms on double-tap and can delete. Duplicates can be compared and deleted.
 - Removed from Home: the "Continue Watching" filler card, the connections list and the diagnostics button (the last two are in Settings). Removed the Language setting, which did nothing.
 
+### Fixes from testing on the OPPO (2026-12-27)
+- Videos and photos are listed by file name. OPPO's camera stores the title "Oplus_0" in its recordings, so most videos had the same name.
+- A video whose default thumbnail is black now gets a later frame.
+
 ### Library scan fixes (2026-12-27)
 - A batch that fails to save no longer marks the scan as complete; the next scan retries those files.
 - Files hidden from incremental scans (e.g. after widening photo/video access) are detected and trigger one full rescan of that media type. Widening access in system settings now starts a scan on return when auto-scan is on.
