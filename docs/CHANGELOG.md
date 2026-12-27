@@ -23,6 +23,7 @@ All notable changes are recorded here (Keep a Changelog format).
 - Content runs on beneath the title bar and softens gradually instead of stopping at a line.
 - Every list stretches past its ends and springs back.
 - Pages slide in over the previous one, which drifts aside and dims, and follow the finger during Android's back gesture. Tabs fade into each other. Thumbnails fade in.
+- Android's back gesture now reaches the app while the finger moves (`MainActivity` is a `FlutterActivity`), not only once it lifts.
 - All of it stops when Animations is off in the app or in Android.
 
 ### Fixes from testing on the OPPO (2026-12-27)

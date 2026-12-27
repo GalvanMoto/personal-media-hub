@@ -12,15 +12,18 @@ import dev.personal.mediahub.platform.PermissionsHostApi
 import dev.personal.mediahub.platform.PermissionsHostApiImpl
 import dev.personal.mediahub.platform.SystemEventChannels
 import dev.personal.mediahub.storage.SafFileManager
-import io.flutter.embedding.android.FlutterFragmentActivity
+import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 
 /**
  * Thin host activity bridging Flutter Pigeon APIs and EventChannels
  * to modular Kotlin libraries under `android/native/`.
+ *
+ * Stays a FlutterActivity: FlutterFragmentActivity reports only a finished back gesture,
+ * so pages could not follow the finger.
  */
-class MainActivity : FlutterFragmentActivity() {
+class MainActivity : FlutterActivity() {
     private lateinit var permissionManager: PermissionManager
     private lateinit var notificationManager: AppNotificationManager
     private lateinit var safFileManager: SafFileManager

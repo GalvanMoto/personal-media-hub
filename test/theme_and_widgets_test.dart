@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:personal_media_hub/core/theme/app_colors.dart';
@@ -72,6 +74,12 @@ void main() {
     expect(follow.x(12 / 60), greaterThan(2));
     expect(follow.x(1), closeTo(3, 0.01));
     expect(follow.dx(1), closeTo(0, 0.01));
+  });
+
+  test('the Android activity passes on the whole back gesture', () {
+    final source = File('android/app/src/main/kotlin/dev/personal/mediahub/MainActivity.kt')
+        .readAsStringSync();
+    expect(source, contains('class MainActivity : FlutterActivity()'));
   });
 
   testWidgets('AppEmptyState renders title, description, and optional action', (tester) async {
