@@ -12,6 +12,7 @@ import 'package:go_router/go_router.dart';
 import 'package:personal_media_hub/core/database/app_database.dart';
 import 'package:personal_media_hub/core/platform/generated/system_api.g.dart';
 import 'package:personal_media_hub/core/router/app_routes.dart';
+import 'package:personal_media_hub/features/photos/application/editor_photo.dart';
 import 'package:personal_media_hub/core/theme/app_theme.dart';
 
 import '../test/support/test_app.dart';
@@ -151,6 +152,51 @@ void main() {
       size: const Size(411, 904),
     );
   });
+
+  for (final (name, size) in [
+    ('night', const Size(411, 904)),
+    ('landscape', const Size(904, 411)),
+  ]) {
+    testWidgets('photo editor, $name', (tester) async {
+      debugDisableShadows = false;
+      final photo = await tester.runAsync(() async {
+        await paintArtwork(3);
+        final bytes = File('${artwork.path}/3.png').readAsBytesSync();
+        final codec = await ui.instantiateImageCodec(bytes);
+        return prepareEditorPhoto((await codec.getNextFrame()).image);
+      });
+      await db.mediaLibraryDao.upsertMediaBatch(sampleLibrary());
+      await pumpApp(
+        tester,
+        db: db,
+        platform: TestPlatform(permissions: mediaPermissions(PermissionStatusDto.granted)),
+        size: size,
+        textScale: 0.9,
+        palette: palette,
+        editorPhoto: photo,
+      );
+      final file = await db.mediaLibraryDao.fileByContentUri('content://media/image/1');
+      final router = GoRouter.of(tester.element(find.byType(Scaffold).first));
+      unawaited(router.push(AppRoutes.photoEditor, extra: file));
+      await tester.pumpAndSettle();
+      Future<void> picture(String page) => expectLater(
+            find.byType(MaterialApp),
+            matchesGoldenFile('out/editor-$name-$page.png'),
+          );
+      await tester.tap(find.text('Album'));
+      await tester.pumpAndSettle();
+      await picture('1-filters');
+      await tester.tap(find.text('Adjust'));
+      await tester.pumpAndSettle();
+      await picture('2-adjust');
+      await tester.tap(find.text('Crop'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Close-up'));
+      await tester.pumpAndSettle();
+      await picture('3-crop');
+      debugDisableShadows = true;
+    });
+  }
 
   // Halfway through each movement, where a mistake would otherwise go unseen.
   for (final brightness in Brightness.values) {

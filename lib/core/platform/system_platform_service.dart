@@ -32,6 +32,11 @@ abstract interface class SystemPlatformService {
     int maxEdgePx = 1920,
   });
   Future<ExifDataDto?> readImageExif(String contentUri);
+
+  /// Saves the edited photo as a new one. Throws a [PlatformException] when it cannot.
+  Future<String> savePhotoCopy({required String contentUri, required PhotoEditDto edit});
+  Future<List<FaceBoxDto>> findFaces(String contentUri);
+  Future<bool> openPhoneEditor({required String contentUri, required String mimeType});
   Future<int> getThumbnailCacheSizeBytes();
   Future<void> clearThumbnailCache();
 
@@ -148,6 +153,17 @@ class PigeonSystemPlatformService implements SystemPlatformService {
   @override
   Future<ExifDataDto?> readImageExif(String contentUri) =>
       _mediaApi.readImageExif(contentUri);
+
+  @override
+  Future<String> savePhotoCopy({required String contentUri, required PhotoEditDto edit}) =>
+      _mediaApi.savePhotoCopy(contentUri, edit);
+
+  @override
+  Future<List<FaceBoxDto>> findFaces(String contentUri) => _mediaApi.findFaces(contentUri);
+
+  @override
+  Future<bool> openPhoneEditor({required String contentUri, required String mimeType}) =>
+      _mediaApi.openPhoneEditor(contentUri, mimeType);
 
   @override
   Future<int> getThumbnailCacheSizeBytes() => _mediaApi.getThumbnailCacheSizeBytes();

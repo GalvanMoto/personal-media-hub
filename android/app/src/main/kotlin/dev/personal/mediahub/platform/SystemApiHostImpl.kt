@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import dev.personal.mediahub.BuildConfig
@@ -13,6 +14,8 @@ import dev.personal.mediahub.permissions.PermissionState
 import dev.personal.mediahub.storage.ExifReader
 import dev.personal.mediahub.storage.MediaStoreIndexer
 import dev.personal.mediahub.storage.MediaStoreObserver
+import dev.personal.mediahub.storage.PhotoEditSpec
+import dev.personal.mediahub.storage.PhotoEditor
 import dev.personal.mediahub.storage.SafFileManager
 import dev.personal.mediahub.storage.ScanEventListener
 import dev.personal.mediahub.storage.ThumbnailCacheManager
@@ -85,6 +88,7 @@ class MediaLibraryHostApiImpl(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val thumbnailCache = ThumbnailCacheManager(context)
     private val exifReader = ExifReader(context)
+    private val photoEditor = PhotoEditor(context)
 
     private val indexer = MediaStoreIndexer(
         context = context,
@@ -218,6 +222,49 @@ class MediaLibraryHostApiImpl(
             mainHandler.post { callback(Result.success(dto)) }
         }
     }
+
+    override fun savePhotoCopy(
+        contentUri: String,
+        edit: PhotoEditDto,
+        callback: (Result<String>) -> Unit,
+    ) {
+        // One at a time: a full-size photo takes a lot of memory.
+        previewExecutor.execute {
+            val result = try {
+                check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) { "Needs Android 10" }
+                Result.success(
+                    photoEditor.saveCopy(
+                        contentUri,
+                        PhotoEditSpec(
+                            matrix = edit.matrix,
+                            cropLeft = edit.cropLeft,
+                            cropTop = edit.cropTop,
+                            cropWidth = edit.cropWidth,
+                            cropHeight = edit.cropHeight,
+                            turns = edit.turns.toInt(),
+                            mirrored = edit.mirrored,
+                            vignette = edit.vignette,
+                            grain = edit.grain,
+                        ),
+                    ),
+                )
+            } catch (e: Throwable) { // Running out of memory is not an Exception.
+                Result.failure(FlutterError("save_failed", e.message ?: e.javaClass.simpleName))
+            }
+            mainHandler.post { callback(result) }
+        }
+    }
+
+    override fun findFaces(contentUri: String, callback: (Result<List<FaceBoxDto>>) -> Unit) {
+        previewExecutor.execute {
+            val faces = runCatching { photoEditor.findFaces(contentUri) }.getOrDefault(emptyList())
+                .map { FaceBoxDto(it.left, it.top, it.width, it.height) }
+            mainHandler.post { callback(Result.success(faces)) }
+        }
+    }
+
+    override fun openPhoneEditor(contentUri: String, mimeType: String): Boolean =
+        photoEditor.openPhoneEditor(contentUri, mimeType)
 
     override fun getThumbnailCacheSizeBytes(callback: (Result<Long>) -> Unit) {
         workerExecutor.execute {

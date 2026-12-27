@@ -71,6 +71,46 @@ class ExifDataDto {
   double? gpsLongitude;
 }
 
+class PhotoEditDto {
+  PhotoEditDto({
+    required this.matrix,
+    required this.cropLeft,
+    required this.cropTop,
+    required this.cropWidth,
+    required this.cropHeight,
+    required this.turns,
+    required this.mirrored,
+    required this.vignette,
+    required this.grain,
+  });
+
+  /// Rows of red, green, blue, alpha and offset.
+  List<double> matrix;
+  double cropLeft;
+  double cropTop;
+  double cropWidth;
+  double cropHeight;
+  int turns;
+  bool mirrored;
+  double vignette;
+  double grain;
+}
+
+/// A face as fractions of the photo.
+class FaceBoxDto {
+  FaceBoxDto({
+    required this.left,
+    required this.top,
+    required this.width,
+    required this.height,
+  });
+
+  double left;
+  double top;
+  double width;
+  double height;
+}
+
 class SafFolderDto {
   SafFolderDto({
     required this.uri,
@@ -160,6 +200,15 @@ abstract class MediaLibraryHostApi {
 
   @asyncCallback
   ExifDataDto? readImageExif(String contentUri);
+
+  /// Saves the edited photo as a new one and returns its address.
+  @asyncCallback
+  String savePhotoCopy(String contentUri, PhotoEditDto edit);
+
+  @asyncCallback
+  List<FaceBoxDto> findFaces(String contentUri);
+
+  bool openPhoneEditor(String contentUri, String mimeType);
 
   @asyncCallback
   int getThumbnailCacheSizeBytes();

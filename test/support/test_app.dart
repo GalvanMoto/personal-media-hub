@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:personal_media_hub/app/app.dart';
@@ -12,6 +13,7 @@ import 'package:personal_media_hub/core/platform/device_diagnostics_service.dart
 import 'package:personal_media_hub/core/platform/generated/system_api.g.dart';
 import 'package:personal_media_hub/core/platform/system_platform_service.dart';
 import 'package:personal_media_hub/core/theme/app_theme.dart';
+import 'package:personal_media_hub/features/photos/application/editor_photo.dart';
 import 'package:personal_media_hub/features/player/application/player_controller.dart';
 import 'package:personal_media_hub/shared/models/device_diagnostics.dart';
 
@@ -165,6 +167,27 @@ class TestPlatform implements SystemPlatformService {
 
   @override
   Future<ExifDataDto?> readImageExif(String contentUri) async => null;
+
+  final List<(String, PhotoEditDto)> savedPhotos = <(String, PhotoEditDto)>[];
+  bool savingFails = false;
+  List<FaceBoxDto> faces = const <FaceBoxDto>[];
+  final List<String> openedInPhoneEditor = <String>[];
+
+  @override
+  Future<String> savePhotoCopy({required String contentUri, required PhotoEditDto edit}) async {
+    if (savingFails) throw PlatformException(code: 'save_failed');
+    savedPhotos.add((contentUri, edit));
+    return '$contentUri-copy';
+  }
+
+  @override
+  Future<List<FaceBoxDto>> findFaces(String contentUri) async => faces;
+
+  @override
+  Future<bool> openPhoneEditor({required String contentUri, required String mimeType}) async {
+    openedInPhoneEditor.add(contentUri);
+    return true;
+  }
 
   @override
   Future<int> getThumbnailCacheSizeBytes() async => 0;
@@ -415,6 +438,7 @@ Future<void> pumpApp(
   Brightness brightness = Brightness.dark,
   SystemPalette? palette,
   EdgeInsets insets = const EdgeInsets.only(top: 36, bottom: 20),
+  EditorPhoto? editorPhoto,
 }) async {
   const ratio = 2.625;
   final view = tester.view;
@@ -443,6 +467,8 @@ Future<void> pumpApp(
             .overrideWithValue(TestDiagnosticsService(palette: palette)),
         systemPlatformServiceProvider.overrideWithValue(platform),
         playbackPlatformProvider.overrideWithValue(player),
+        if (editorPhoto != null)
+          editorPhotoLoaderProvider.overrideWithValue((_) async => editorPhoto),
       ],
       child: const PersonalMediaHubApp(),
     ),

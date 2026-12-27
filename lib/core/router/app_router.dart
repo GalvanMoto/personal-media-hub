@@ -7,6 +7,7 @@ import '../../app/tab_switcher.dart';
 import '../../features/audio/presentation/music_screen.dart';
 import '../../features/file_manager/presentation/browse_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
+import '../../features/photos/presentation/photo_editor_screen.dart';
 import '../../features/photos/presentation/photo_viewer_screen.dart';
 import '../../features/photos/presentation/photos_screen.dart';
 import '../../features/player/application/player_controller.dart';
@@ -17,6 +18,7 @@ import '../../features/settings/presentation/permissions_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/settings/presentation/settings_subscreens.dart';
 import '../../features/videos/presentation/videos_screen.dart';
+import '../database/app_database.dart';
 import '../theme/app_motion.dart';
 import 'app_routes.dart';
 
@@ -114,6 +116,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           return _fadePage(
             state: state,
             child: const Scaffold(body: Center(child: Text('This photo is no longer available.'))),
+          );
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.photoEditor,
+        pageBuilder: (_, state) {
+          final extra = state.extra;
+          return _fadePage(
+            state: state,
+            child: extra is MediaFileRow
+                ? PhotoEditorScreen(file: extra)
+                : const Scaffold(
+                    body: Center(child: Text('This photo is no longer available.')),
+                  ),
           );
         },
       ),

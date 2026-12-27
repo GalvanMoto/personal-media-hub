@@ -1,0 +1,294 @@
+package dev.personal.mediahub.storage
+
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.ColorSpace
+import android.graphics.ImageDecoder
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import android.media.FaceDetector
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import androidx.annotation.RequiresApi
+import androidx.exifinterface.media.ExifInterface
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+import kotlin.random.Random
+
+/** What to do to a photo. The crop is in fractions of the turned and mirrored photo. */
+class PhotoEditSpec(
+    val matrix: List<Double>,
+    val cropLeft: Double,
+    val cropTop: Double,
+    val cropWidth: Double,
+    val cropHeight: Double,
+    val turns: Int,
+    val mirrored: Boolean,
+    val vignette: Double,
+    val grain: Double,
+)
+
+/** Left, top, width and height as fractions of the photo. */
+data class FaceBox(val left: Double, val top: Double, val width: Double, val height: Double)
+
+/** Whole pixels to keep from a turned photo of [width] by [height]: left, top, width, height. */
+fun cropPixels(width: Int, height: Int, spec: PhotoEditSpec): IntArray {
+    val left = (spec.cropLeft * width).roundToInt().coerceIn(0, width - 1)
+    val top = (spec.cropTop * height).roundToInt().coerceIn(0, height - 1)
+    val w = (spec.cropWidth * width).roundToInt().coerceIn(1, width - left)
+    val h = (spec.cropHeight * height).roundToInt().coerceIn(1, height - top)
+    return intArrayOf(left, top, w, h)
+}
+
+/** Android only lets apps add pictures under these folders. Others go to Pictures. */
+fun folderForCopy(original: String?): String {
+    val first = original?.substringBefore('/')
+    return if (original != null && (first == "DCIM" || first == "Pictures")) original else "Pictures/Edited/"
+}
+
+fun nameForCopy(original: String?): String {
+    val base = original?.substringBeforeLast('.')?.ifBlank { null } ?: "Photo"
+    return "${base}_edited.jpg"
+}
+
+/**
+ * Saves an edited photo as a new one in full size. The original is only ever read.
+ * Draws in the same order, and with the same numbers, as the preview in the app.
+ */
+class PhotoEditor(private val context: Context) {
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    fun saveCopy(contentUri: String, spec: PhotoEditSpec): String {
+        val source = Uri.parse(contentUri)
+        val photo = decode(source, maxEdge = null)
+        val result = try {
+            render(photo, spec)
+        } finally {
+            photo.recycle()
+        }
+        try {
+            return write(source, result)
+        } finally {
+            result.recycle()
+        }
+    }
+
+    private fun render(photo: Bitmap, spec: PhotoEditSpec): Bitmap {
+        val sideways = spec.turns % 2 != 0
+        val turnedW = if (sideways) photo.height else photo.width
+        val turnedH = if (sideways) photo.width else photo.height
+        val (left, top, width, height) = cropPixels(turnedW, turnedH, spec)
+
+        val result = Bitmap.createBitmap(
+            width,
+            height,
+            Bitmap.Config.ARGB_8888,
+            false,
+            ColorSpace.get(ColorSpace.Named.SRGB),
+        )
+        val canvas = Canvas(result)
+        canvas.drawColor(Color.WHITE) // See-through pictures become white, not black.
+        canvas.save()
+        canvas.translate(-left.toFloat(), -top.toFloat())
+        canvas.translate(turnedW / 2f, turnedH / 2f)
+        if (spec.mirrored) canvas.scale(-1f, 1f)
+        canvas.rotate(spec.turns * 90f)
+        canvas.translate(-photo.width / 2f, -photo.height / 2f)
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+            colorFilter = ColorMatrixColorFilter(FloatArray(20) { spec.matrix[it].toFloat() })
+        }
+        canvas.drawBitmap(photo, 0f, 0f, paint)
+        canvas.restore()
+
+        if (spec.vignette > 0) {
+            val edge = Color.argb((spec.vignette * 200).roundToInt().coerceIn(0, 255), 0, 0, 0)
+            val shade = Paint().apply {
+                isDither = true
+                shader = RadialGradient(
+                    width / 2f,
+                    height / 2f,
+                    hypot(width / 2f, height / 2f),
+                    intArrayOf(Color.TRANSPARENT, Color.TRANSPARENT, edge),
+                    floatArrayOf(0f, 0.45f, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+            }
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), shade)
+        }
+        if (spec.grain > 0) {
+            val noise = noise()
+            val scale = maxOf(width, height) / GRAIN_ACROSS
+            val speckle = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+                shader = BitmapShader(noise, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT).apply {
+                    setLocalMatrix(Matrix().apply { setScale(scale, scale) })
+                }
+                alpha = (spec.grain * 255).roundToInt().coerceIn(0, 255)
+            }
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), speckle)
+            noise.recycle()
+        }
+        return result
+    }
+
+    private fun noise(): Bitmap {
+        val random = Random(7)
+        val pixels = IntArray(NOISE_EDGE * NOISE_EDGE) {
+            val gray = if (random.nextBoolean()) 255 else 0
+            Color.argb(random.nextInt(NOISE_ALPHA), gray, gray, gray)
+        }
+        return Bitmap.createBitmap(pixels, NOISE_EDGE, NOISE_EDGE, Bitmap.Config.ARGB_8888)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun write(source: Uri, picture: Bitmap): String {
+        val resolver = context.contentResolver
+        var name: String? = null
+        var folder: String? = null
+        resolver.query(
+            source,
+            arrayOf(MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.RELATIVE_PATH),
+            null,
+            null,
+            null,
+        )?.use {
+            if (it.moveToFirst()) {
+                name = it.getString(0)
+                folder = it.getString(1)
+            }
+        }
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, nameForCopy(name))
+            put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, folderForCopy(folder))
+            // Hidden from other apps until it is complete.
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val copy = checkNotNull(resolver.insert(collection, values)) { "No room for the photo" }
+        try {
+            checkNotNull(resolver.openOutputStream(copy, "w")).use {
+                check(picture.compress(Bitmap.CompressFormat.JPEG, 95, it)) { "Not written" }
+            }
+            runCatching { keepDetails(source, copy) } // Worth having, but not worth failing for.
+            values.clear()
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+            check(resolver.update(copy, values, null, null) == 1) { "Not finished" }
+            return copy.toString()
+        } catch (e: Throwable) {
+            // Only the unfinished copy made above.
+            runCatching { resolver.delete(copy, null, null) }
+            throw e
+        }
+    }
+
+    /** When and how it was taken. Where is left out, as sharing a copy should not tell. */
+    private fun keepDetails(source: Uri, copy: Uri) {
+        val resolver = context.contentResolver
+        val from = resolver.openInputStream(source)?.use { ExifInterface(it) } ?: return
+        resolver.openFileDescriptor(copy, "rw")?.use { file ->
+            val to = ExifInterface(file.fileDescriptor)
+            for (tag in keptTags) from.getAttribute(tag)?.let { to.setAttribute(tag, it) }
+            to.saveAttributes()
+        }
+    }
+
+    /** Upright faces, found on the phone by Android itself. Empty when there are none. */
+    fun findFaces(contentUri: String): List<FaceBox> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return emptyList()
+        val photo = decode(Uri.parse(contentUri), maxEdge = 960)
+        val width = photo.width and 1.inv() // The detector needs an even width.
+        if (width < 2) return emptyList()
+        val plain = Bitmap.createBitmap(width, photo.height, Bitmap.Config.RGB_565)
+        Canvas(plain).drawBitmap(photo, 0f, 0f, null)
+        photo.recycle()
+        val found = arrayOfNulls<FaceDetector.Face>(MAX_FACES)
+        val count = FaceDetector(width, plain.height, MAX_FACES).findFaces(plain, found)
+        val middle = android.graphics.PointF()
+        val boxes = found.take(count).filterNotNull()
+            .filter { it.confidence() >= FaceDetector.Face.CONFIDENCE_THRESHOLD }
+            .map {
+                it.getMidPoint(middle)
+                faceBox(middle.x, middle.y, it.eyesDistance(), width, plain.height)
+            }
+        plain.recycle()
+        return boxes
+    }
+
+    private fun decode(uri: Uri, maxEdge: Int?): Bitmap {
+        check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) { "Needs Android 9" }
+        val source = ImageDecoder.createSource(context.contentResolver, uri)
+        return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
+            val longest = maxOf(info.size.width, info.size.height)
+            if (maxEdge != null && longest > maxEdge) {
+                val scale = maxEdge.toFloat() / longest
+                decoder.setTargetSize(
+                    (info.size.width * scale).roundToInt().coerceAtLeast(1),
+                    (info.size.height * scale).roundToInt().coerceAtLeast(1),
+                )
+            }
+        }
+    }
+
+    /**
+     * Opens the phone's own photo editor, where tools such as an AI eraser are. Other apps
+     * cannot use those tools directly. Falls back to any editor on the phone.
+     */
+    fun openPhoneEditor(contentUri: String, mimeType: String): Boolean {
+        val uri = Uri.parse(contentUri)
+        fun intent(app: String?) = Intent(Intent.ACTION_EDIT).apply {
+            setDataAndType(uri, mimeType.ifBlank { "image/*" })
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            setPackage(app)
+        }
+        return (phoneGalleries + null).any { app ->
+            runCatching { context.startActivity(intent(app)) }.isSuccess
+        }
+    }
+
+    private companion object {
+        const val MAX_FACES = 8
+        const val NOISE_EDGE = 256
+        const val NOISE_ALPHA = 90
+
+        /** Grains along the longest side, so grain looks the same at every size. */
+        const val GRAIN_ACROSS = 1400f
+
+        val phoneGalleries = listOf(
+            "com.coloros.gallery3d",
+            "com.oneplus.gallery",
+            "com.sec.android.gallery3d",
+            "com.miui.gallery",
+            "com.google.android.apps.photos",
+        )
+        val keptTags = listOf(
+            ExifInterface.TAG_DATETIME_ORIGINAL,
+            ExifInterface.TAG_OFFSET_TIME_ORIGINAL,
+            ExifInterface.TAG_MAKE,
+            ExifInterface.TAG_MODEL,
+            ExifInterface.TAG_F_NUMBER,
+            ExifInterface.TAG_EXPOSURE_TIME,
+            ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY,
+            ExifInterface.TAG_FOCAL_LENGTH,
+        )
+    }
+}
+
+/** A whole head around the point between the eyes, cut off at the edges of the photo. */
+fun faceBox(x: Float, y: Float, eyes: Float, width: Int, height: Int): FaceBox {
+    val left = ((x - eyes * 1.5) / width).coerceIn(0.0, 1.0)
+    val right = ((x + eyes * 1.5) / width).coerceIn(0.0, 1.0)
+    val top = ((y - eyes * 1.7) / height).coerceIn(0.0, 1.0)
+    val bottom = ((y + eyes * 2.1) / height).coerceIn(0.0, 1.0)
+    return FaceBox(left, top, right - left, bottom - top)
+}

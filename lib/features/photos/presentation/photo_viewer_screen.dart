@@ -6,10 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/database/app_database.dart';
 import '../../../core/di/providers.dart';
 import '../../../core/platform/generated/system_api.g.dart';
+import '../../../core/router/app_routes.dart';
 import '../../../core/theme/app_motion.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/utilities/formatters.dart';
@@ -377,6 +379,13 @@ class _PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen>
                                 () => ref.read(mediaLibraryDaoProvider).toggleFavorite(file.id),
                               ),
                               _action(
+                                Icons.tune_rounded,
+                                'Edit',
+                                () async {
+                                  await context.push(AppRoutes.photoEditor, extra: file);
+                                },
+                              ),
+                              _action(
                                 Icons.share_outlined,
                                 'Share',
                                 () => shareMedia(
@@ -414,7 +423,7 @@ class _PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen>
 
   Widget _action(IconData icon, String tooltip, Future<void> Function() onPressed) => IconButton(
         tooltip: tooltip,
-        constraints: const BoxConstraints(minWidth: 60, minHeight: 48),
+        constraints: const BoxConstraints(minWidth: 52, minHeight: 48),
         color: Colors.white,
         icon: Icon(icon),
         onPressed: () => unawaited(onPressed()),

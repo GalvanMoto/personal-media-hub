@@ -4,6 +4,14 @@ All notable changes are recorded here (Keep a Changelog format).
 
 ## [Unreleased]
 
+### Photo editor (2026-12-27)
+- "Edit" in the photo viewer opens an editor with 35 filters in five groups (Vintage, Film, Color, Mood, Black & white), each with a strength, and sliders for light, contrast, color, warmth, tint, fade, dark corners and grain. Hold the photo to see the original; every step can be undone.
+- "Auto" evens out light and colour from the photo's own histogram. It is a calculation, not AI.
+- Smart crops suggest the best cut, a close-up and the usual shapes for posts and stories. They keep what stands out on a third of the picture and never cut a face. Faces are found on the phone by Android's own detector, which only sees upright faces from the front.
+- The crop can also be dragged, kept to a shape, turned and mirrored.
+- Saving makes a new full-size JPEG next to the original, which is never changed. When and with what camera it was taken is kept, where it was taken is not. Needs Android 10.
+- The sparkle button opens the photo in the phone's own editor, where tools such as OPPO's AI Eraser are. Other apps cannot use those tools directly. An unsaved edit is saved as a copy first.
+
 ### Real shapes, speed and several devices (2026-12-27)
 - Photos and Videos show every picture in its own shape instead of cropping it to a square. Rows always fill the width. Pinching works as before, in five sizes. Only very long pictures are still cropped a little.
 - Pictures and videos stored on their side are now measured the way they are shown. The next scan reads all files once more for this.
