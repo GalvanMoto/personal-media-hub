@@ -50,10 +50,15 @@ class _RealThumbnailState extends ConsumerState<RealThumbnail> {
   bool _shown = false;
   Timer? _later;
   String? _started;
+  Timer? _again;
+
+  /// Pictures read at the same time while scrolling fast.
+  static const int _atOnce = 40;
 
   @override
   void dispose() {
     _later?.cancel();
+    _again?.cancel();
     super.dispose();
   }
 
@@ -75,6 +80,15 @@ class _RealThumbnailState extends ConsumerState<RealThumbnail> {
   /// it is started here. These pictures are small enough to keep up.
   void _loadWhileScrolling(ImageProvider picture, String path) {
     if (_started == path || !Scrollable.recommendDeferredLoadingForContext(context)) return;
+    if (PaintingBinding.instance.imageCache.pendingImageCount >= _atOnce) {
+      // A queue would fill with tiles that are gone by their turn. Those still on screen
+      // in a moment ask again.
+      _again ??= Timer(const Duration(milliseconds: 24), () {
+        _again = null;
+        if (mounted) setState(() {});
+      });
+      return;
+    }
     _started = path;
     unawaited(precacheImage(picture, context, onError: (_, _) {}));
   }

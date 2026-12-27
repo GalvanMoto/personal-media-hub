@@ -230,7 +230,10 @@ void main() {
       );
       await tester.tap(find.byTooltip('Photos'));
       await tester.pumpAndSettle();
-      final before = imageCache.pendingImageCount;
+      // As if everything asked for so far has loaded.
+      imageCache
+        ..clear()
+        ..clearLiveImages();
       final list = find.byType(CustomScrollView).hitTestable();
       await tester.fling(list, const Offset(0, -600), 9000);
       for (var i = 0; i < 6; i++) {
@@ -238,7 +241,7 @@ void main() {
       }
       final tile = tester.element(find.byType(RealThumbnail).last);
       expect(Scrollable.recommendDeferredLoadingForContext(tile), isTrue);
-      expect(imageCache.pendingImageCount, greaterThan(before + 20));
+      expect(imageCache.pendingImageCount, inInclusiveRange(20, 40));
       await tester.pumpAndSettle();
     });
 
