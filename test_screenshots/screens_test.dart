@@ -1,6 +1,7 @@
 @Tags(['screenshots'])
 library;
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -86,6 +87,7 @@ void main() {
     String set,
     Map<String, String> pages, {
     required Size size,
+    Future<void> Function(GoRouter router)? after,
     Brightness brightness = Brightness.dark,
     bool withLibrary = true,
   }) async {
@@ -122,6 +124,7 @@ void main() {
         matchesGoldenFile('out/$set-$name.png'),
       );
     }
+    await after?.call(router);
     debugDisableShadows = true;
   }
 
@@ -145,6 +148,56 @@ void main() {
       size: const Size(411, 904),
     );
   });
+
+  // Halfway through each movement, where a mistake would otherwise go unseen.
+  for (final brightness in Brightness.values) {
+    testWidgets('phone, motion, ${brightness.name}', (tester) async {
+      Future<void> picture(String name) => expectLater(
+            find.byType(MaterialApp),
+            matchesGoldenFile('out/motion-${brightness.name}-$name.png'),
+          );
+      await shoot(
+        tester,
+        'motion-${brightness.name}',
+        {'photos': AppRoutes.photos},
+        size: const Size(411, 904),
+        brightness: brightness,
+        after: (router) async {
+          await tester.drag(find.byType(CustomScrollView).hitTestable(), const Offset(0, -260));
+          await tester.pumpAndSettle();
+          await picture('1-scrolled');
+
+          final from = tester.getCenter(find.text('Photos').last);
+          final finger = await tester.startGesture(from);
+          for (var step = 1; step <= 5; step++) {
+            await finger.moveTo(from - Offset(34.0 * step, 0));
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+          await picture('2-sliding');
+          await finger.up();
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 70));
+          await picture('3-changing-tab');
+          await tester.pumpAndSettle();
+
+          final pull = await tester.startGesture(const Offset(200, 400));
+          for (var step = 0; step < 8; step++) {
+            await pull.moveBy(const Offset(0, 40));
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+          await picture('4-stretched');
+          await pull.up();
+          await tester.pumpAndSettle();
+
+          unawaited(router.push(AppRoutes.settings));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 70));
+          await picture('5-page-sliding-in');
+          await tester.pumpAndSettle();
+        },
+      );
+    });
+  }
 
   testWidgets('phone, day', (tester) async {
     await shoot(

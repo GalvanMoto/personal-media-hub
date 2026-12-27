@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:personal_media_hub/core/database/app_database.dart';
 import 'package:personal_media_hub/core/database/converters.dart';
@@ -269,6 +270,59 @@ void main() {
     expect(find.text('Trips'), findsOneWidget);
     await back(tester);
     expect(find.text('Your folders'), findsOneWidget);
+  });
+
+  testWidgets('sliding along the tabs opens the one under the finger on release', (tester) async {
+    await startWithLibrary(tester);
+    expect(find.text('Recently added'), findsOneWidget);
+
+    final from = tester.getCenter(find.text('Home'));
+    final gesture = await tester.startGesture(from);
+    final target = tester.getCenter(find.text('Browse'));
+    for (var step = 1; step <= 8; step++) {
+      await gesture.moveTo(Offset.lerp(from, target, step / 8)!);
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(find.text('Recently added'), findsOneWidget, reason: 'nothing opens before release');
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(find.text('Your folders'), findsOneWidget);
+    expect(find.text('Recently added'), findsNothing);
+  });
+
+  testWidgets('the back gesture drags the page and can be cancelled or finished', (tester) async {
+    await startWithLibrary(tester);
+    await tap(tester, find.byTooltip('Settings'));
+    final left = tester.getTopLeft(find.text('Appearance')).dx;
+
+    Future<void> send(String method, [double? progress]) =>
+        tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          'flutter/backgesture',
+          const StandardMethodCodec().encodeMethodCall(
+            MethodCall(
+              method,
+              progress == null
+                  ? null
+                  : {'touchOffset': <double>[5, 300], 'progress': progress, 'swipeEdge': 0},
+            ),
+          ),
+          (_) {},
+        );
+
+    await send('startBackGesture', 0);
+    await send('updateBackGestureProgress', 0.6);
+    await tester.pump();
+    expect(tester.getTopLeft(find.text('Appearance')).dx, greaterThan(left + 40));
+    await send('cancelBackGesture');
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('Appearance')).dx, left);
+
+    await send('startBackGesture', 0);
+    await send('updateBackGestureProgress', 0.6);
+    await send('commitBackGesture');
+    await tester.pumpAndSettle();
+    expect(find.text('Appearance'), findsNothing);
+    expect(find.text('Recently added'), findsOneWidget);
   });
 
   testWidgets('search finds files, remembers opened results and handles no matches',

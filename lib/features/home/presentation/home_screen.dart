@@ -13,6 +13,7 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utilities/formatters.dart';
 import '../../../shared/media_actions.dart';
+import '../../../shared/widgets/app_bottom_navigation.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_group.dart';
 import '../../../shared/widgets/app_loading.dart';
@@ -38,11 +39,12 @@ class HomeScreen extends ConsumerWidget {
       title: AppFormatters.greetingForHour(DateTime.now().hour),
       scrollKey: const PageStorageKey<String>('home-scroll'),
       actions: [
-        RoundIconButton(
-          icon: Icons.search_rounded,
-          tooltip: 'Search library',
-          onPressed: () => unawaited(context.push(AppRoutes.search)),
-        ),
+        if (!AppBottomNavigation.showsSearch(context))
+          RoundIconButton(
+            icon: Icons.search_rounded,
+            tooltip: 'Search library',
+            onPressed: () => unawaited(context.push(AppRoutes.search)),
+          ),
         RoundIconButton(
           icon: Icons.settings_outlined,
           tooltip: 'Settings',

@@ -16,6 +16,15 @@ All notable changes are recorded here (Keep a Changelog format).
 - The photo viewer swipes between photos, zooms on double-tap and can delete. Duplicates can be compared and deleted.
 - Removed from Home: the "Continue Watching" filler card, the connections list and the diagnostics button (the last two are in Settings). Removed the Language setting, which did nothing.
 
+### Glass and motion, after the ColorOS 17 Photos app (2026-12-27)
+- Tabs: slide a finger along the bar and the marker follows, stretches with speed and springs into place; the page opens on release. The bar gives under a touch and leans towards the finger, and icons fill in as the marker arrives. Works on the side navigation too.
+- Search has its own round glass button beside the tabs on phones at least 400 dp wide. Narrower phones and side navigation keep it at the top of Home.
+- Glass lets the colours behind it glow through, with light along the top edge.
+- Content runs on beneath the title bar and softens gradually instead of stopping at a line.
+- Every list stretches past its ends and springs back.
+- Pages slide in over the previous one, which drifts aside and dims, and follow the finger during Android's back gesture. Tabs cross-fade. Thumbnails fade in.
+- All of it stops when Animations is off in the app or in Android.
+
 ### Fixes from testing on the OPPO (2026-12-27)
 - Videos and photos are listed by file name. OPPO's camera stores the title "Oplus_0" in its recordings, so most videos had the same name.
 - A video whose default thumbnail is black now gets a later frame.

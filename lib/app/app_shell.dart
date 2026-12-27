@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/di/providers.dart';
+import '../core/router/app_routes.dart';
 import '../core/theme/app_spacing.dart';
 import '../shared/widgets/app_bottom_navigation.dart';
 
@@ -42,6 +43,7 @@ class AppShell extends ConsumerWidget {
     final width = MediaQuery.sizeOf(context).width;
     final useSide = width >= AppSpacing.railBreakpoint;
     final isOnHome = navigationShell.currentIndex == 0;
+    final haptics = ref.watch(hapticsEnabledProvider);
 
     return PopScope<void>(
       canPop: isOnHome,
@@ -59,6 +61,7 @@ class AppShell extends ConsumerWidget {
                       selectedIndex: navigationShell.currentIndex,
                       onSelected: (i) => _onDestinationSelected(ref, i),
                       extended: width >= AppSpacing.sidebarBreakpoint,
+                      haptics: haptics,
                     ),
                   ),
                   Expanded(
@@ -78,6 +81,8 @@ class AppShell extends ConsumerWidget {
                 items: _primaryDestinations,
                 selectedIndex: navigationShell.currentIndex,
                 onSelected: (i) => _onDestinationSelected(ref, i),
+                onSearch: () => unawaited(context.push(AppRoutes.search)),
+                haptics: haptics,
               ),
             ),
     );

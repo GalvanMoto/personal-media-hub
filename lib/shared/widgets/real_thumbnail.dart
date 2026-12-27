@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/di/providers.dart';
+import '../../core/theme/app_motion.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_theme.dart';
 
@@ -52,6 +53,14 @@ class RealThumbnail extends ConsumerWidget {
               width: double.infinity,
               height: double.infinity,
               gaplessPlayback: true,
+              frameBuilder: (context, image, frame, wasReady) => wasReady
+                  ? image
+                  : AnimatedOpacity(
+                      opacity: frame == null ? 0 : 1,
+                      duration: AppMotion.effective(context, AppMotion.medium),
+                      curve: AppMotion.standard,
+                      child: image,
+                    ),
               errorBuilder: (_, _, _) => Center(
                 child: Icon(fallbackIcon, size: iconSize, color: surfaces.textTertiary),
               ),

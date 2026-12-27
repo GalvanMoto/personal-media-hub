@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/app_shell.dart';
+import '../../app/tab_switcher.dart';
 import '../../features/audio/presentation/music_screen.dart';
 import '../../features/file_manager/presentation/browse_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
@@ -16,37 +17,29 @@ import '../../features/videos/presentation/videos_screen.dart';
 import '../theme/app_motion.dart';
 import 'app_routes.dart';
 
-CustomTransitionPage<T> _fadeSlidePage<T>({
-  required GoRouterState state,
-  required Widget child,
-}) {
-  return CustomTransitionPage<T>(
-    key: state.pageKey,
-    child: child,
-    transitionDuration: AppMotion.medium,
-    reverseTransitionDuration: AppMotion.fast,
-    transitionsBuilder: (context, animation, _, pageChild) {
-      if (MediaQuery.disableAnimationsOf(context)) return pageChild;
-      final curved = CurvedAnimation(parent: animation, curve: AppMotion.standard);
-      return FadeTransition(
-        opacity: curved,
-        child: SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(0.08, 0),
-            end: Offset.zero,
-          ).animate(curved),
-          child: pageChild,
-        ),
-      );
-    },
-  );
-}
+/// A photo grows out of its thumbnail, so the page around it only fades.
+CustomTransitionPage<void> _fadePage({required GoRouterState state, required Widget child}) =>
+    CustomTransitionPage<void>(
+      key: state.pageKey,
+      child: child,
+      transitionDuration: AppMotion.medium,
+      reverseTransitionDuration: AppMotion.medium,
+      transitionsBuilder: (context, animation, _, pageChild) =>
+          MediaQuery.disableAnimationsOf(context)
+              ? pageChild
+              : FadeTransition(
+                  opacity: animation.drive(CurveTween(curve: AppMotion.standard)),
+                  child: pageChild,
+                ),
+    );
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: AppRoutes.home,
     routes: [
-      StatefulShellRoute.indexedStack(
+      StatefulShellRoute(
+        navigatorContainerBuilder: (_, navigationShell, children) =>
+            TabSwitcher(index: navigationShell.currentIndex, children: children),
         builder: (context, state, navigationShell) {
           return AppShell(navigationShell: navigationShell);
         },
@@ -80,22 +73,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: AppRoutes.search,
-        pageBuilder: (_, state) => _fadeSlidePage<void>(
-          state: state,
-          child: const GlobalSearchScreen(),
-        ),
+        builder: (_, _) => const GlobalSearchScreen(),
       ),
       GoRoute(
         path: AppRoutes.photoViewer,
         pageBuilder: (_, state) {
           final extra = state.extra;
           if (extra is PhotoViewerArgs && extra.items.isNotEmpty) {
-            return _fadeSlidePage<void>(
+            return _fadePage(
               state: state,
               child: PhotoViewerScreen(args: extra),
             );
           }
-          return _fadeSlidePage<void>(
+          return _fadePage(
             state: state,
             child: const Scaffold(body: Center(child: Text('This photo is no longer available.'))),
           );
@@ -103,66 +93,39 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: AppRoutes.settings,
-        pageBuilder: (_, state) => _fadeSlidePage<void>(
-          state: state,
-          child: const SettingsScreen(),
-        ),
+        builder: (_, _) => const SettingsScreen(),
       ),
       GoRoute(
         path: AppRoutes.settingsPermissions,
-        pageBuilder: (_, state) => _fadeSlidePage<void>(
-          state: state,
-          child: const PermissionsScreen(),
-        ),
+        builder: (_, _) => const PermissionsScreen(),
       ),
       GoRoute(
         path: AppRoutes.settingsColorOs,
-        pageBuilder: (_, state) => _fadeSlidePage<void>(
-          state: state,
-          child: const ColorOsGuidanceScreen(),
-        ),
+        builder: (_, _) => const ColorOsGuidanceScreen(),
       ),
       GoRoute(
         path: AppRoutes.settingsLibrary,
-        pageBuilder: (_, state) => _fadeSlidePage<void>(
-          state: state,
-          child: const LibrarySettingsScreen(),
-        ),
+        builder: (_, _) => const LibrarySettingsScreen(),
       ),
       GoRoute(
         path: AppRoutes.settingsCloud,
-        pageBuilder: (_, state) => _fadeSlidePage<void>(
-          state: state,
-          child: const CloudSettingsScreen(),
-        ),
+        builder: (_, _) => const CloudSettingsScreen(),
       ),
       GoRoute(
         path: AppRoutes.settingsStorage,
-        pageBuilder: (_, state) => _fadeSlidePage<void>(
-          state: state,
-          child: const StorageSettingsScreen(),
-        ),
+        builder: (_, _) => const StorageSettingsScreen(),
       ),
       GoRoute(
         path: AppRoutes.settingsDuplicates,
-        pageBuilder: (_, state) => _fadeSlidePage<void>(
-          state: state,
-          child: const DuplicatesScreen(),
-        ),
+        builder: (_, _) => const DuplicatesScreen(),
       ),
       GoRoute(
         path: AppRoutes.settingsDiagnostics,
-        pageBuilder: (_, state) => _fadeSlidePage<void>(
-          state: state,
-          child: const DeviceDiagnosticsScreen(),
-        ),
+        builder: (_, _) => const DeviceDiagnosticsScreen(),
       ),
       GoRoute(
         path: AppRoutes.settingsAbout,
-        pageBuilder: (_, state) => _fadeSlidePage<void>(
-          state: state,
-          child: const AboutSettingsScreen(),
-        ),
+        builder: (_, _) => const AboutSettingsScreen(),
       ),
     ],
   );

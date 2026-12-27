@@ -47,8 +47,9 @@ class ContourPainter extends CustomPainter {
       old.borderRadius != borderRadius || old.brightness != brightness || old.selected != selected;
 }
 
-/// Frosted surface for things that float above content. Cards that hold content
-/// stay solid so text is always easy to read.
+/// Glass for things that float above content: what is behind it is blurred, its
+/// colours glow through, and light falls on the top edge. Cards that hold content stay
+/// solid so text is always easy to read.
 class GlassSurface extends StatelessWidget {
   const GlassSurface({
     required this.child,
@@ -61,18 +62,43 @@ class GlassSurface extends StatelessWidget {
   final BorderRadius borderRadius;
   final Color? color;
 
+  static ImageFilter _filter(Brightness brightness) {
+    final dark = brightness == Brightness.dark;
+    return ImageFilter.compose(
+      // Richer colour, held back in the dark so white labels stay readable on it.
+      outer: ColorFilter.matrix(_vivid(saturation: 1.7, gain: dark ? 0.72 : 1.06)),
+      inner: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+    );
+  }
+
+  static final ImageFilter _darkFilter = _filter(Brightness.dark);
+  static final ImageFilter _lightFilter = _filter(Brightness.light);
+
+  static List<double> _vivid({required double saturation, required double gain}) {
+    const r = 0.213, g = 0.715, b = 0.072;
+    final keep = saturation * gain;
+    final mix = (1 - saturation) * gain;
+    return [
+      mix * r + keep, mix * g, mix * b, 0, 0, //
+      mix * r, mix * g + keep, mix * b, 0, 0, //
+      mix * r, mix * g, mix * b + keep, 0, 0, //
+      0, 0, 0, 1, 0, //
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
-    final tint = color ?? context.surfaces.surfaceElevated.withValues(alpha: 0.74);
+    final dark = brightness == Brightness.dark;
+    final tint = color ?? context.surfaces.surfaceElevated.withValues(alpha: dark ? 0.6 : 0.66);
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: borderRadius,
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: brightness == Brightness.dark ? 0.4 : 0.1),
-            blurRadius: 24,
-            offset: const Offset(0, 8),
+            color: Colors.black.withValues(alpha: dark ? 0.4 : 0.12),
+            blurRadius: 28,
+            offset: const Offset(0, 10),
           ),
         ],
       ),
@@ -81,11 +107,81 @@ class GlassSurface extends StatelessWidget {
         child: ClipRRect(
           borderRadius: borderRadius,
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-            child: Material(color: tint, child: child),
+            filter: dark ? _darkFilter : _lightFilter,
+            child: Material(
+              color: tint,
+              child: Ink(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0, 0.55],
+                    colors: [
+                      Colors.white.withValues(alpha: dark ? 0.09 : 0.4),
+                      Colors.white.withValues(alpha: 0),
+                    ],
+                  ),
+                ),
+                child: child,
+              ),
+            ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Lets content run on beneath a bar: sharp below it, softer and dimmer towards the
+/// top, with no line where the bar ends.
+class EdgeBlur extends StatelessWidget {
+  const EdgeBlur({required this.strength, super.key});
+
+  /// From 0, nothing, to 1.
+  final double strength;
+
+  static const List<({int share, double sigma})> _bands = [
+    (share: 11, sigma: 18),
+    (share: 5, sigma: 8),
+    (share: 4, sigma: 3),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final background = context.surfaces.background;
+    Color veil(double alpha) => background.withValues(alpha: alpha * strength);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Column(
+          children: [
+            for (final band in _bands)
+              Expanded(
+                flex: band.share,
+                child: ClipRect(
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(
+                      sigmaX: band.sigma * strength,
+                      sigmaY: band.sigma * strength,
+                      tileMode: TileMode.mirror,
+                    ),
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              stops: const [0, 0.6, 1],
+              colors: [veil(0.86), veil(0.62), veil(0)],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

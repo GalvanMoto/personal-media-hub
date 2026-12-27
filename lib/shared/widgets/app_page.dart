@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter, lerpDouble;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 
@@ -91,6 +91,8 @@ class AppPage extends StatelessWidget {
                   },
                   child: CustomScrollView(
                   key: scrollKey,
+                  // Short pages bounce too.
+                  physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
                     SliverPersistentHeader(
                       pinned: true,
@@ -258,6 +260,9 @@ class _TitleBarDelegate extends SliverPersistentHeaderDelegate {
 
   static const double _barHeight = 56;
 
+  /// How far the soft edge reaches below the bar.
+  static const double _bleed = 22;
+
   final String title;
   final String? subtitle;
   final List<Widget> actions;
@@ -283,7 +288,6 @@ class _TitleBarDelegate extends SliverPersistentHeaderDelegate {
 
   @override
   Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
-    final surfaces = context.surfaces;
     final textTheme = Theme.of(context).textTheme;
     final range = maxExtent - minExtent;
     final t = range <= 0 ? 1.0 : (shrinkOffset / range).clamp(0.0, 1.0);
@@ -293,13 +297,15 @@ class _TitleBarDelegate extends SliverPersistentHeaderDelegate {
 
     return Stack(
       fit: StackFit.expand,
+      clipBehavior: Clip.none,
       children: [
         if (frost > 0)
-          ClipRect(
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 20 * frost, sigmaY: 20 * frost),
-              child: ColoredBox(color: surfaces.background.withValues(alpha: 0.78 * frost)),
-            ),
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            bottom: -_bleed,
+            child: IgnorePointer(child: EdgeBlur(strength: frost)),
           ),
         Positioned(
           left: lerpDouble(gutter, gutter + (back == null ? 0 : 52), t),

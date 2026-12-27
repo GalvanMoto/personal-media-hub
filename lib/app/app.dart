@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/constants/app_constants.dart';
 import '../core/di/providers.dart';
 import '../core/router/app_router.dart';
+import '../core/theme/app_motion.dart';
 import '../core/theme/app_theme.dart';
 
 class PersonalMediaHubApp extends ConsumerWidget {
@@ -42,6 +43,7 @@ class PersonalMediaHubApp extends ConsumerWidget {
           debugShowCheckedModeBanner: false,
           theme: theme,
           routerConfig: router,
+          scrollBehavior: const AppScrollBehavior(),
           // One place for the in-app Animations switch and Android's own setting.
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context).copyWith(

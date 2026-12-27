@@ -13,6 +13,7 @@ import '../media_actions.dart';
 import 'action_sheets.dart';
 import 'app_empty_state.dart';
 import 'app_page.dart';
+import 'glass.dart';
 import 'real_thumbnail.dart';
 
 /// What a list of media shows. Compared by value, so a rebuild with the same query
@@ -334,17 +335,30 @@ class CoverTile extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     return Semantics(
       button: true,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: AppSpacing.borderRadiusLg,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            AspectRatio(aspectRatio: 1, child: cover),
-            const SizedBox(height: AppSpacing.xs),
-            Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: textTheme.titleSmall),
-            Text(caption, maxLines: 1, overflow: TextOverflow.ellipsis, style: textTheme.bodySmall),
-          ],
+      child: PressScale(
+        scale: 0.95,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: AppSpacing.borderRadiusLg,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AspectRatio(aspectRatio: 1, child: cover),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.titleSmall,
+              ),
+              Text(
+                caption,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.bodySmall,
+              ),
+            ],
+          ),
         ),
       ),
     );
