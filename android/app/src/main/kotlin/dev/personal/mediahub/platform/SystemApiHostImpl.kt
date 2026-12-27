@@ -22,6 +22,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingDeque
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 class PermissionsHostApiImpl(
     private val permissionManager: PermissionManager,
@@ -77,6 +78,10 @@ class MediaLibraryHostApiImpl(
     // Reading pictures takes memory and processor time, so only a few run at once.
     private val thumbnailExecutor = newestFirstExecutor(threads = 4)
     private val previewExecutor = newestFirstExecutor(threads = 2)
+    private val readyExecutor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "small-pictures").apply { priority = Thread.MIN_PRIORITY }
+    }
+    private val readying = AtomicBoolean(false)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val thumbnailCache = ThumbnailCacheManager(context)
     private val exifReader = ExifReader(context)
@@ -86,6 +91,7 @@ class MediaLibraryHostApiImpl(
         listener = object : ScanEventListener {
             override fun onEvent(payload: Map<String, Any?>) {
                 scanSinkProvider()?.success(payload)
+                if (payload["type"] == "completed") keepSmallPicturesReady()
             }
         },
         onProgressNotify = { scanned, total, label ->
@@ -123,6 +129,35 @@ class MediaLibraryHostApiImpl(
             lastAudioGen = lastAudioGen,
             lastImageGen = lastImageGen,
         )
+    }
+
+    /**
+     * Makes the smallest picture of every photo and video ahead of time, newest first, so a
+     * fast scroll never meets an empty tile. One at a time, and never while the screen is
+     * waiting for pictures of its own.
+     */
+    private fun keepSmallPicturesReady() {
+        if (!readying.compareAndSet(false, true)) return
+        runCatching {
+            readyExecutor.execute {
+                try {
+                    val files = MediaStoreIndexer.newestPictures(
+                        context,
+                        images = permissionManager.hasImageReadAccess(),
+                        videos = permissionManager.hasVideoReadAccess(),
+                    )
+                    for ((uri, type) in files) {
+                        while (thumbnailExecutor.activeCount > 0) Thread.sleep(30)
+                        if (context.cacheDir.usableSpace < MIN_FREE_BYTES) break
+                        thumbnailCache.getOrCreateThumbnail(uri, type, SMALL_PX, SMALL_PX)
+                    }
+                } catch (_: InterruptedException) {
+                    // The app is closing. The rest is made after the next scan.
+                } finally {
+                    readying.set(false)
+                }
+            }
+        }.onFailure { readying.set(false) }
     }
 
     override fun cancelScan() {
@@ -347,6 +382,7 @@ class MediaLibraryHostApiImpl(
         observer.stop()
         indexer.shutdown()
         workerExecutor.shutdownNow()
+        readyExecutor.shutdownNow()
         thumbnailExecutor.shutdownNow()
         previewExecutor.shutdownNow()
     }
@@ -359,6 +395,12 @@ class MediaLibraryHostApiImpl(
         return ThreadPoolExecutor(threads, threads, 30L, TimeUnit.SECONDS, queue) { task ->
             Thread(task, "pictures").apply { priority = Thread.NORM_PRIORITY - 1 }
         }.apply { allowCoreThreadTimeOut(true) }
+    }
+
+    private companion object {
+        /** The smallest size in RealThumbnail, which shows these while scrolling fast. */
+        const val SMALL_PX = 192
+        const val MIN_FREE_BYTES = 500L * 1024 * 1024
     }
 }
 

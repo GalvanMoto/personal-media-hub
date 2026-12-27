@@ -34,6 +34,32 @@ class MediaStoreIndexer(
 
     companion object {
         private const val BATCH_SIZE = 250
+
+        /** Address and type of every photo and video that may be read, newest first. */
+        fun newestPictures(
+            context: Context,
+            images: Boolean,
+            videos: Boolean,
+        ): List<Pair<String, String>> {
+            val found = ArrayList<Triple<Long, String, String>>()
+            fun collect(uri: Uri, type: String) {
+                context.contentResolver.query(
+                    uri,
+                    arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DATE_MODIFIED),
+                    null,
+                    null,
+                    null,
+                )?.use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val address = ContentUris.withAppendedId(uri, cursor.getLong(0)).toString()
+                        found.add(Triple(cursor.getLong(1), address, type))
+                    }
+                }
+            }
+            if (images) runCatching { collect(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image") }
+            if (videos) runCatching { collect(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "video") }
+            return found.sortedByDescending { it.first }.map { it.second to it.third }
+        }
     }
 
     fun startScan(

@@ -22,13 +22,48 @@ import '../../../shared/widgets/glass.dart';
 /// The photos to page through and the one to start on.
 @immutable
 class PhotoViewerArgs {
-  const PhotoViewerArgs({required this.items, required this.index, required this.heroPrefix});
+  const PhotoViewerArgs({
+    required this.items,
+    required this.index,
+    required this.heroPrefix,
+    this.all,
+  });
 
   final List<MediaFileRow> items;
+
+  /// Every photo, when [items] holds only those the gallery had loaded so far.
+  final Future<List<MediaFileRow>>? all;
   final int index;
 
   /// Names the screen the photo was opened from, so it flies back to the right place.
   final String heroPrefix;
+}
+
+/// Moves a zoomed photo back so that no empty space shows beside it: it fills the screen
+/// where it is large enough and is centered where it is not. [aspect] is width by height.
+@visibleForTesting
+Matrix4 keepPhotoInView(Matrix4 transform, Size screen, double aspect) {
+  if (screen.isEmpty || !aspect.isFinite || aspect <= 0) return transform;
+  final scale = transform.getMaxScaleOnAxis();
+  final photo = applyBoxFit(BoxFit.contain, Size(aspect, 1), screen).destination;
+
+  double along(double moved, double available, double length) {
+    final margin = (available - length) / 2 * scale;
+    final shown = length * scale;
+    final start = shown <= available
+        ? (available - shown) / 2
+        : (moved + margin).clamp(available - shown, 0.0);
+    return start - margin;
+  }
+
+  final x = along(transform.storage[12], screen.width, photo.width);
+  final y = along(transform.storage[13], screen.height, photo.height);
+  if ((x - transform.storage[12]).abs() < 0.01 && (y - transform.storage[13]).abs() < 0.01) {
+    return transform;
+  }
+  return transform.clone()
+    ..setEntry(0, 3, x)
+    ..setEntry(1, 3, y);
 }
 
 /// Full-screen photos: swipe between them, pinch or double-tap to zoom, tap for nothing
@@ -56,6 +91,33 @@ class _PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen>
 
   /// How far the photo has been pulled towards closing.
   late final AnimationController _pull = AnimationController.unbounded(vsync: this, value: 0);
+
+  final Set<String> _deleted = <String>{};
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadAll());
+  }
+
+  /// The gallery loads in parts, but swiping goes on to the very last photo.
+  Future<void> _loadAll() async {
+    final List<MediaFileRow>? all;
+    try {
+      all = await widget.args.all;
+    } on Exception {
+      return; // The photos the gallery had are still there.
+    }
+    if (all == null || !mounted) return;
+    final left = [for (final f in all) if (!_deleted.contains(f.id)) f];
+    // Something new came in meanwhile and moved every photo along: keep what is here.
+    if (_index >= left.length || left[_index].id != _items[_index].id) return;
+    setState(() {
+      _items
+        ..clear()
+        ..addAll(left);
+    });
+  }
 
   @override
   void dispose() {
@@ -121,6 +183,7 @@ class _PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen>
       plural: 'photos',
     );
     if (!deleted || !mounted) return;
+    _deleted.add(file.id);
     if (_items.length == 1) {
       Navigator.of(context).pop();
       return;
@@ -452,7 +515,29 @@ class _ZoomablePhotoState extends ConsumerState<_ZoomablePhoto>
     super.dispose();
   }
 
+  double get _aspect {
+    final width = widget.file.widthPx ?? 0;
+    final height = widget.file.heightPx ?? 0;
+    return width > 0 && height > 0 ? width / height : 0;
+  }
+
+  /// Where the photo starts and ends sideways, on a screen [screen] wide.
+  (double, double) _sides(Size screen) {
+    final width = _aspect > 0
+        ? applyBoxFit(BoxFit.contain, Size(_aspect, 1), screen).destination.width
+        : screen.width;
+    final start = _transform.value.storage[12] + (screen.width - width) / 2 * _scale;
+    return (start, start + width * _scale);
+  }
+
   void _zoomChanged() {
+    if (_scale > 1.01) {
+      final kept = keepPhotoInView(_transform.value, context.size ?? Size.zero, _aspect);
+      if (!identical(kept, _transform.value)) {
+        _transform.value = kept; // Comes back here, with nothing left to move.
+        return;
+      }
+    }
     if (!_current) return;
     widget.onZoomChanged(_scale > 1.01);
     final longest = math.max(widget.file.widthPx ?? 0, widget.file.heightPx ?? 0);
@@ -507,10 +592,10 @@ class _ZoomablePhotoState extends ConsumerState<_ZoomablePhoto>
 
   void _touched(ScaleStartDetails details) {
     _animation.stop();
-    final width = context.size?.width ?? 0;
-    final left = _transform.value.storage[12];
+    final screen = context.size ?? Size.zero;
+    final (left, right) = _sides(screen);
     _atLeft = left > -1;
-    _atRight = left < -(_scale - 1) * width + 1;
+    _atRight = right < screen.width + 1;
   }
 
   void _released(ScaleEndDetails details) {

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/database/app_database.dart';
 import '../../../core/database/converters.dart';
 import '../../../core/database/daos/media_library_dao.dart';
 import '../../../core/di/providers.dart';
@@ -114,9 +115,33 @@ class _PhotosScreenState extends ConsumerState<PhotosScreen> {
     unawaited(
       context.push(
         AppRoutes.photoViewer,
-        extra: PhotoViewerArgs(items: files, index: files.indexOf(item.file), heroPrefix: 'photos'),
+        extra: PhotoViewerArgs(
+          items: files,
+          index: files.indexOf(item.file),
+          heroPrefix: 'photos',
+          all: files.length < _limit ? null : _allPhotos(),
+        ),
       ),
     );
+  }
+
+  MediaQueryArgs get _query => (
+        type: MediaType.image,
+        search: _search.text,
+        favorites: _tab == _PhotoTab.favorites,
+        folderId: _album?.id,
+        album: null,
+        artist: null,
+        genre: null,
+        playlistId: null,
+        sortBy: 'dateModified',
+        ascending: false,
+        limit: _limit,
+      );
+
+  Future<List<MediaFileRow>> _allPhotos() async {
+    final items = await ref.read(mediaLibraryDaoProvider).watchQuery(_query, limit: 1 << 30).first;
+    return items.map((i) => i.file).toList(growable: false);
   }
 
   @override
@@ -259,19 +284,7 @@ class _PhotosScreenState extends ConsumerState<PhotosScreen> {
       appPreferencesProvider.select((p) => p.asData?.value.photoGridLevel ?? 2),
     );
     return MediaFeed(
-      query: (
-        type: MediaType.image,
-        search: _search.text,
-        favorites: _tab == _PhotoTab.favorites,
-        folderId: _album?.id,
-        album: null,
-        artist: null,
-        genre: null,
-        playlistId: null,
-        sortBy: 'dateModified',
-        ascending: false,
-        limit: _limit,
-      ),
+      query: _query,
       loading: GallerySkeleton(width: layout.width, level: level),
       empty: searching
           ? PageMessage(child: NoMatches(query: _search.text.trim()))

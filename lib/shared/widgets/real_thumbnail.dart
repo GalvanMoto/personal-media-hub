@@ -56,7 +56,8 @@ class _RealThumbnailState extends ConsumerState<RealThumbnail> {
     super.dispose();
   }
 
-  /// Tiles that fly past are not worth loading; the ones it stops at come first then.
+  /// Tiles that fly past show the small picture kept for every file; the sharp one is
+  /// only loaded for those it stops at.
   bool _fliesPast(ThumbnailRequest request) {
     if (ref.exists(thumbnailPathProvider(request)) ||
         !Scrollable.recommendDeferredLoadingForContext(context)) {
@@ -90,9 +91,18 @@ class _RealThumbnailState extends ConsumerState<RealThumbnail> {
       mediaType: widget.mediaType,
       edgePx: edge,
     );
-    final loaded = _fliesPast(request)
-        ? const AsyncLoading<String?>()
-        : ref.watch(thumbnailPathProvider(request));
+    final fliesPast = _fliesPast(request);
+    final loaded = ref.watch(
+      thumbnailPathProvider(
+        fliesPast
+            ? ThumbnailRequest(
+                contentUri: widget.contentUri,
+                mediaType: widget.mediaType,
+                edgePx: RealThumbnail._edges.first,
+              )
+            : request,
+      ),
+    );
     final surfaces = context.surfaces;
     final path =
         loaded.asData?.value ?? ref.read(shownThumbnailsProvider).pathFor(widget.contentUri);
@@ -121,7 +131,9 @@ class _RealThumbnailState extends ConsumerState<RealThumbnail> {
                 if (wasReady || frame != null) _shown = true;
                 return AnimatedOpacity(
                   opacity: _shown ? 1 : 0,
-                  duration: AppMotion.effective(context, AppMotion.medium),
+                  duration: fliesPast
+                      ? Duration.zero
+                      : AppMotion.effective(context, AppMotion.medium),
                   curve: AppMotion.standard,
                   child: image,
                 );

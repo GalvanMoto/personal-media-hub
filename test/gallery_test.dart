@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:personal_media_hub/core/database/app_database.dart';
 import 'package:personal_media_hub/core/di/providers.dart';
 import 'package:personal_media_hub/core/platform/generated/system_api.g.dart';
+import 'package:personal_media_hub/features/photos/presentation/photo_viewer_screen.dart';
 import 'package:personal_media_hub/shared/widgets/gallery_grid.dart';
 import 'package:personal_media_hub/shared/widgets/media_feed.dart';
 import 'package:personal_media_hub/shared/widgets/real_thumbnail.dart';
@@ -12,6 +15,39 @@ import 'package:personal_media_hub/shared/widgets/real_thumbnail.dart';
 import 'support/test_app.dart';
 
 void main() {
+  group('zoomed photo', () {
+    const screen = Size(400, 800);
+    Matrix4 at(double scale, double x, double y) => Matrix4.identity()
+      ..translateByDouble(x, y, 0, 1)
+      ..scaleByDouble(scale, scale, scale, 1);
+    (double, double) kept(Matrix4 m, double aspect) {
+      final s = keepPhotoInView(m, screen, aspect).storage;
+      return (s[12], s[13]);
+    }
+
+    test('a wide photo lower than the screen stays in the middle', () {
+      // 400 × 200 on screen, so 1000 × 500 at 2.5: 150 above and below.
+      final (x, y) = kept(at(2.5, -300, 400), 2);
+      expect(x, closeTo(-300, 0.01));
+      expect(y + 300 * 2.5, closeTo(150, 0.01));
+    });
+
+    test('a photo larger than the screen never leaves a gap', () {
+      // 400 × 200 on screen, 2400 × 1200 at 6. Its top is at y + 300 * 6.
+      expect(kept(at(6, 500, 0), 2).$1, 0);
+      expect(kept(at(6, -5000, 0), 2).$1, closeTo(400 - 2400, 0.01));
+      expect(kept(at(6, 0, 0), 2).$2 + 1800, closeTo(0, 0.01));
+      expect(kept(at(6, 0, -5000), 2).$2 + 1800, closeTo(800 - 1200, 0.01));
+    });
+
+    test('a photo already in view is not touched, nor is one of unknown size', () {
+      final inView = at(6, -200, -2000);
+      expect(identical(keepPhotoInView(inView, screen, 2), inView), isTrue);
+      final unknown = at(2, 900, 900);
+      expect(identical(keepPhotoInView(unknown, screen, 0), unknown), isTrue);
+    });
+  });
+
   group('gallery layout', () {
     const shapes = [0.75, 1.33, 0.56, 1.78, 0.75, 3.6, 0.75, 1.0];
     GalleryLayout layoutOf(List<GallerySection> sections, double rowHeight) => GalleryLayout(
@@ -196,6 +232,58 @@ void main() {
       await tester.drag(find.byType(PageView), const Offset(0, 260));
       await tester.pumpAndSettle();
       expect(find.byType(PageView), findsNothing);
+    });
+
+    testWidgets('a double-tapped photo cannot be dragged off the screen', (tester) async {
+      await start(tester, 'Photos');
+      await tester.tap(thumb('content://media/image/1'));
+      await tester.pumpAndSettle();
+      final center = tester.getCenter(find.byType(PageView));
+      await tester.tapAt(center);
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.tapAt(center);
+      await tester.pumpAndSettle();
+      final viewer = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer).first);
+      final before = viewer.transformationController!.value.clone();
+      expect(before.getMaxScaleOnAxis(), closeTo(2.5, 0.01));
+      await tester.dragFrom(center, const Offset(0, 3000));
+      await tester.pumpAndSettle();
+      final after = viewer.transformationController!.value;
+      final file = tester.widget<PhotoViewerScreen>(find.byType(PhotoViewerScreen)).args.items[0];
+      expect(
+        identical(
+          keepPhotoInView(
+            after,
+            tester.getSize(find.byType(PageView)),
+            file.widthPx! / file.heightPx!,
+          ),
+          after,
+        ),
+        isTrue,
+      );
+    });
+
+    testWidgets('swiping goes on past the photos the gallery had loaded', (tester) async {
+      await start(tester, 'Photos');
+      await tester.tap(thumb('content://media/image/1'));
+      await tester.pumpAndSettle();
+      final opened = find.byType(PhotoViewerScreen);
+      final items = tester.widget<PhotoViewerScreen>(opened).args.items.take(3).toList();
+      final screen = tester.element(opened);
+      unawaited(Navigator.of(screen).push(
+        MaterialPageRoute<void>(
+          builder: (_) => PhotoViewerScreen(
+            args: PhotoViewerArgs(
+              items: items.take(2).toList(),
+              index: 1,
+              heroPrefix: 'test',
+              all: Future.value(items),
+            ),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('2 of 3'), findsOneWidget);
     });
 
     testWidgets('a zoomed photo stays, and swiping past its side goes on', (tester) async {
