@@ -10,6 +10,8 @@ class AppPreferences {
     this.themePreset = AppThemePreset.system,
     this.accentColor = AppAccentColor.phone,
     this.defaultTabIndex = 0,
+    this.photoGridLevel = 2,
+    this.videoGridLevel = 0,
     this.animationsEnabled = true,
     this.hapticsEnabled = true,
     this.languageCode = 'system',
@@ -26,6 +28,10 @@ class AppPreferences {
   final AppThemePreset themePreset;
   final AppAccentColor accentColor;
   final int defaultTabIndex;
+
+  /// Tile size in the galleries, from 0 (large) to 4 (small).
+  final int photoGridLevel;
+  final int videoGridLevel;
   final bool animationsEnabled;
   final bool hapticsEnabled;
   final String languageCode;
@@ -38,12 +44,12 @@ class AppPreferences {
   final int? lastImageGen;
   final List<String> recentSearches;
 
-  int get thumbnailEdgePx => thumbnailQuality == 'high' ? 512 : 320;
-
   AppPreferences copyWith({
     AppThemePreset? themePreset,
     AppAccentColor? accentColor,
     int? defaultTabIndex,
+    int? photoGridLevel,
+    int? videoGridLevel,
     bool? animationsEnabled,
     bool? hapticsEnabled,
     String? languageCode,
@@ -60,6 +66,8 @@ class AppPreferences {
       themePreset: themePreset ?? this.themePreset,
       accentColor: accentColor ?? this.accentColor,
       defaultTabIndex: defaultTabIndex ?? this.defaultTabIndex,
+      photoGridLevel: photoGridLevel ?? this.photoGridLevel,
+      videoGridLevel: videoGridLevel ?? this.videoGridLevel,
       animationsEnabled: animationsEnabled ?? this.animationsEnabled,
       hapticsEnabled: hapticsEnabled ?? this.hapticsEnabled,
       languageCode: languageCode ?? this.languageCode,
@@ -81,6 +89,8 @@ class AppPreferences {
         other.themePreset == themePreset &&
         other.accentColor == accentColor &&
         other.defaultTabIndex == defaultTabIndex &&
+        other.photoGridLevel == photoGridLevel &&
+        other.videoGridLevel == videoGridLevel &&
         other.animationsEnabled == animationsEnabled &&
         other.hapticsEnabled == hapticsEnabled &&
         other.languageCode == languageCode &&
@@ -99,6 +109,8 @@ class AppPreferences {
         themePreset,
         accentColor,
         defaultTabIndex,
+        photoGridLevel,
+        videoGridLevel,
         animationsEnabled,
         hapticsEnabled,
         languageCode,

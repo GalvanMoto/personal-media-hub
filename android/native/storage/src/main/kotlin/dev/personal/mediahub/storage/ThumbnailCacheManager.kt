@@ -45,7 +45,7 @@ class ThumbnailCacheManager(private val context: Context) {
     }
 
     fun getOrCreateImagePreview(contentUriString: String, maxEdgePx: Int): String? {
-        val safeEdge = maxEdgePx.coerceIn(512, 2560)
+        val safeEdge = maxEdgePx.coerceIn(512, 4096)
         val key = sha256("preview|$contentUriString|$safeEdge")
         val target = File(previewDir, "$key.jpg")
         if (target.exists() && target.length() > 0L) return target.absolutePath
@@ -190,15 +190,20 @@ class ThumbnailCacheManager(private val context: Context) {
     }
 
     private fun writeJpeg(bitmap: Bitmap, target: File, quality: Int): String? {
+        // Written elsewhere first, so a half-written picture can never be read.
+        var partial: File? = null
         return runCatching {
-            FileOutputStream(target).use { out ->
+            val file = File.createTempFile("writing", ".tmp", target.parentFile)
+            partial = file
+            FileOutputStream(file).use { out ->
                 bitmap.compress(Bitmap.CompressFormat.JPEG, quality, out)
             }
             bitmap.recycle()
+            file.renameTo(target)
             if (target.exists() && target.length() > 0L) target.absolutePath else null
         }.getOrElse {
             runCatching { bitmap.recycle() }
-            runCatching { target.delete() }
+            runCatching { partial?.delete() }
             null
         }
     }

@@ -12,7 +12,8 @@ import '../../../shared/media_actions.dart';
 import '../application/player_controller.dart';
 import 'player_widgets.dart';
 
-/// A video over the whole screen. Tap for controls, double-tap a side to skip.
+/// A video over the whole screen. Tap for controls, double-tap a side to skip, spread two
+/// fingers to fill the screen and pinch to see the whole picture again.
 class VideoPlayerScreen extends ConsumerStatefulWidget {
   const VideoPlayerScreen({required this.item, super.key});
 
@@ -35,6 +36,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
   bool _fill = false;
   bool? _landscape;
   Offset _doubleTapAt = Offset.zero;
+  double _pinch = 1;
 
   /// Where the video continued from, until that notice is gone.
   Duration? _resumedAt;
@@ -160,6 +162,15 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
                     onTap: _toggleControls,
                     onDoubleTapDown: (d) => _doubleTapAt = d.localPosition,
                     onDoubleTap: () => _doubleTap(constraints.maxWidth),
+                    onScaleStart: (_) => _pinch = 1,
+                    onScaleUpdate: (d) {
+                      if (d.pointerCount > 1) _pinch = d.scale;
+                    },
+                    onScaleEnd: (_) {
+                      final fill = _pinch > 1.12 || (_fill && _pinch > 0.9);
+                      _pinch = 1;
+                      if (fill != _fill) setState(() => _fill = fill);
+                    },
                   ),
                 ),
                 IgnorePointer(

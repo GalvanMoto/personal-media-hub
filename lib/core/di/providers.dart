@@ -91,6 +91,18 @@ class AppPreferencesNotifier extends AsyncNotifier<AppPreferences> {
         (c) => c.copyWith(defaultTabIndex: index.clamp(0, 4)),
       );
 
+  Future<void> setPhotoGridLevel(int level) => _save(
+        AppConstants.settingPhotoGridLevel,
+        level,
+        (c) => c.copyWith(photoGridLevel: level),
+      );
+
+  Future<void> setVideoGridLevel(int level) => _save(
+        AppConstants.settingVideoGridLevel,
+        level,
+        (c) => c.copyWith(videoGridLevel: level),
+      );
+
   Future<void> setAnimationsEnabled(bool enabled) => _save(
         AppConstants.settingAnimationsEnabled,
         enabled,
@@ -663,11 +675,30 @@ class ThumbnailRequest {
 }
 
 final thumbnailPathProvider =
-    FutureProvider.family<String?, ThumbnailRequest>((ref, req) {
-  return ref.watch(systemPlatformServiceProvider).getThumbnailPath(
+    FutureProvider.family<String?, ThumbnailRequest>((ref, req) async {
+  final shown = ref.watch(shownThumbnailsProvider);
+  final path = await ref.watch(systemPlatformServiceProvider).getThumbnailPath(
         contentUri: req.contentUri,
         mediaType: req.mediaType,
         widthPx: req.edgePx,
         heightPx: req.edgePx,
       );
+  if (path != null) shown._remember(req.contentUri, path);
+  return path;
 });
+
+/// The thumbnail last loaded for each file, in any size. Shown while another size loads.
+class ShownThumbnails {
+  static const int _limit = 800;
+  final Map<String, String> _paths = <String, String>{};
+
+  String? pathFor(String contentUri) => _paths[contentUri];
+
+  void _remember(String contentUri, String path) {
+    _paths.remove(contentUri);
+    _paths[contentUri] = path;
+    if (_paths.length > _limit) _paths.remove(_paths.keys.first);
+  }
+}
+
+final shownThumbnailsProvider = Provider<ShownThumbnails>((_) => ShownThumbnails());

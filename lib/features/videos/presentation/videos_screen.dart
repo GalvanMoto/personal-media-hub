@@ -16,6 +16,7 @@ import '../../../shared/widgets/app_empty_state.dart';
 import '../../../shared/widgets/app_group.dart';
 import '../../../shared/widgets/app_loading.dart';
 import '../../../shared/widgets/app_page.dart';
+import '../../../shared/widgets/gallery_grid.dart';
 import '../../../shared/widgets/glass.dart';
 import '../../../shared/widgets/media_feed.dart';
 import '../../../shared/widgets/search_field.dart';
@@ -32,9 +33,13 @@ class VideosScreen extends ConsumerStatefulWidget {
 }
 
 class _VideosScreenState extends ConsumerState<VideosScreen> {
-  static const int _pageSize = 60;
+  static const int _pageSize = 200;
+
+  /// Tiles this wide have room for the name.
+  static const double _namedFrom = 150;
 
   final TextEditingController _search = TextEditingController();
+  final GalleryZoom _zoom = GalleryZoom();
   final Set<String> _selected = <String>{};
   List<IndexedMediaItem> _visible = const <IndexedMediaItem>[];
   _VideoTab _tab = _VideoTab.all;
@@ -137,6 +142,11 @@ class _VideosScreenState extends ConsumerState<VideosScreen> {
     );
   }
 
+  void _showSelectedActions() {
+    final picked = _visible.where((i) => _selected.contains(i.file.contentUri)).firstOrNull;
+    if (picked != null) _showActions(picked);
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen(libraryTargetProvider, (_, next) {
@@ -154,116 +164,120 @@ class _VideosScreenState extends ConsumerState<VideosScreen> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _back();
       },
-      child: AppPage(
-        title: folder?.name ?? 'Videos',
-        onBack: folder == null ? null : () => _show(_VideoTab.folders),
-        scrollKey: PageStorageKey<String>('videos-${_tab.name}-${folder?.id}'),
-        onNearEnd: () {
-          if (_visible.length >= _limit) setState(() => _limit += _pageSize);
-        },
-        actions: [
-          if (hasAccess && (_tab != _VideoTab.folders || folder != null)) ...[
-            RoundIconButton(
-              icon: _listView ? Icons.grid_view_rounded : Icons.view_agenda_outlined,
-              tooltip: _listView ? 'Show as grid' : 'Show as list',
-              onPressed: () => setState(() => _listView = !_listView),
-            ),
-            RoundIconButton(
-              icon: Icons.swap_vert_rounded,
-              tooltip: 'Sort videos',
-              onPressed: () => unawaited(
-                SortSheet.show<_VideoSort>(
-                  context,
-                  title: 'Sort videos by',
-                  options: _VideoSort.values,
-                  labelBuilder: (s) => switch (s) {
-                    _VideoSort.dateModified => 'Last changed',
-                    _VideoSort.dateAdded => 'Date added',
-                    _VideoSort.name => 'Name',
-                    _VideoSort.duration => 'Length',
-                    _VideoSort.size => 'Size',
-                  },
-                  selected: _sort,
-                  ascending: _ascending,
-                  onApply: (field, ascending) => setState(() {
-                    _sort = field;
-                    _ascending = ascending;
-                  }),
+      child: GalleryPinch(
+        zoom: _zoom,
+        child: AppPage(
+          title: folder?.name ?? 'Videos',
+          onBack: folder == null ? null : () => _show(_VideoTab.folders),
+          scrollKey: PageStorageKey<String>('videos-${_tab.name}-${folder?.id}'),
+          onNearEnd: () {
+            if (_visible.length >= _limit) setState(() => _limit += _pageSize);
+          },
+          actions: [
+            if (hasAccess && (_tab != _VideoTab.folders || folder != null)) ...[
+              RoundIconButton(
+                icon: _listView ? Icons.grid_view_rounded : Icons.view_agenda_outlined,
+                tooltip: _listView ? 'Show as grid' : 'Show as list',
+                onPressed: () => setState(() => _listView = !_listView),
+              ),
+              RoundIconButton(
+                icon: Icons.swap_vert_rounded,
+                tooltip: 'Sort videos',
+                onPressed: () => unawaited(
+                  SortSheet.show<_VideoSort>(
+                    context,
+                    title: 'Sort videos by',
+                    options: _VideoSort.values,
+                    labelBuilder: (s) => switch (s) {
+                      _VideoSort.dateModified => 'Last changed',
+                      _VideoSort.dateAdded => 'Date added',
+                      _VideoSort.name => 'Name',
+                      _VideoSort.duration => 'Length',
+                      _VideoSort.size => 'Size',
+                    },
+                    selected: _sort,
+                    ascending: _ascending,
+                    onApply: (field, ascending) => setState(() {
+                      _sort = field;
+                      _ascending = ascending;
+                    }),
+                  ),
                 ),
               ),
-            ),
+            ],
           ],
-        ],
-        floating: selecting
-            ? MediaSelectionBar(
-                count: _selected.length,
-                onClear: () => setState(_selected.clear),
-                onSelectAll: () => setState(
-                  () => _selected.addAll(_visible.map((i) => i.file.contentUri)),
+          floating: selecting
+              ? MediaSelectionBar(
+                  count: _selected.length,
+                  onClear: () => setState(_selected.clear),
+                  onSelectAll: () => setState(
+                    () => _selected.addAll(_visible.map((i) => i.file.contentUri)),
+                  ),
+                  onShare: () => unawaited(
+                    shareMedia(context, ref, uris: _selected.toList(), mimeType: 'video/*'),
+                  ),
+                  onDelete: () => unawaited(_delete(_selected.toList())),
+                  onMore: _selected.length == 1 ? _showSelectedActions : null,
+                )
+              : null,
+          slivers: (context, layout) {
+            if (permissions.isLoading && permission == null) {
+              return [layout.box(LoadingSkeleton(gridColumns: layout.columns(170, min: 2)))];
+            }
+            if (!hasAccess) {
+              return [
+                AccessGate(
+                  permission: permission,
+                  icon: Icons.play_circle_outline_rounded,
+                  color: surfaces.video,
+                  what: 'videos',
+                  description: 'See every video on this phone in one place. '
+                      'Nothing is copied or uploaded.',
                 ),
-                onShare: () => unawaited(
-                  shareMedia(context, ref, uris: _selected.toList(), mimeType: 'video/*'),
-                ),
-                onDelete: () => unawaited(_delete(_selected.toList())),
-              )
-            : null,
-        slivers: (context, layout) {
-          if (permissions.isLoading && permission == null) {
-            return [layout.box(LoadingSkeleton(gridColumns: layout.columns(170, min: 2)))];
-          }
-          if (!hasAccess) {
+              ];
+            }
+            final showsFolders = _tab == _VideoTab.folders && folder == null;
             return [
-              AccessGate(
-                permission: permission,
-                icon: Icons.play_circle_outline_rounded,
-                color: surfaces.video,
-                what: 'videos',
-                description: 'See every video on this phone in one place. '
-                    'Nothing is copied or uploaded.',
-              ),
+              if (permission?.status == PermissionStatusDto.limitedAccess)
+                layout.box(
+                  NoticeRow(
+                    text: 'Only the videos you picked are shown',
+                    actionLabel: 'Pick more',
+                    onAction: () => unawaited(requestAccess(ref, permission)),
+                  ),
+                  bottom: AppSpacing.sm,
+                ),
+              if (!showsFolders)
+                layout.box(
+                  SearchField(
+                    controller: _search,
+                    hintText: folder == null ? 'Search videos' : 'Search in ${folder.name}',
+                    onChanged: (_) => setState(() => _limit = _pageSize),
+                  ),
+                ),
+              if (folder == null)
+                SliverToBoxAdapter(
+                  child: ChipBar(
+                    gutter: layout.gutter,
+                    children: [
+                      for (final tab in _VideoTab.values)
+                        AppFilterChip(
+                          label: switch (tab) {
+                            _VideoTab.all => 'All',
+                            _VideoTab.folders => 'By folder',
+                            _VideoTab.favorites => 'Favorites',
+                          },
+                          selected: _tab == tab,
+                          onSelected: () => _show(tab),
+                        ),
+                    ],
+                  ),
+                ),
+              const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xs)),
+              if (showsFolders) _folders(layout) else _videos(layout),
             ];
-          }
-          final showsFolders = _tab == _VideoTab.folders && folder == null;
-          return [
-            if (permission?.status == PermissionStatusDto.limitedAccess)
-              layout.box(
-                NoticeRow(
-                  text: 'Only the videos you picked are shown',
-                  actionLabel: 'Pick more',
-                  onAction: () => unawaited(requestAccess(ref, permission)),
-                ),
-                bottom: AppSpacing.sm,
-              ),
-            if (!showsFolders)
-              layout.box(
-                SearchField(
-                  controller: _search,
-                  hintText: folder == null ? 'Search videos' : 'Search in ${folder.name}',
-                  onChanged: (_) => setState(() => _limit = _pageSize),
-                ),
-              ),
-            if (folder == null)
-              SliverToBoxAdapter(
-                child: ChipBar(
-                  gutter: layout.gutter,
-                  children: [
-                    for (final tab in _VideoTab.values)
-                      AppFilterChip(
-                        label: switch (tab) {
-                          _VideoTab.all => 'All',
-                          _VideoTab.folders => 'By folder',
-                          _VideoTab.favorites => 'Favorites',
-                        },
-                        selected: _tab == tab,
-                        onSelected: () => _show(tab),
-                      ),
-                  ],
-                ),
-              ),
-            const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xs)),
-            if (showsFolders) _folders(layout) else _videos(layout),
-          ];
-        },
+          },
+        ),
       ),
     );
   }
@@ -296,7 +310,9 @@ class _VideosScreenState extends ConsumerState<VideosScreen> {
 
   Widget _videos(PageLayout layout) {
     final searching = _search.text.trim().isNotEmpty;
-    final columns = layout.columns(170, min: 2, max: 6);
+    final level = ref.watch(
+      appPreferencesProvider.select((p) => p.asData?.value.videoGridLevel ?? 0),
+    );
     return MediaFeed(
       query: (
         type: MediaType.video,
@@ -311,7 +327,9 @@ class _VideosScreenState extends ConsumerState<VideosScreen> {
         ascending: _ascending,
         limit: _limit,
       ),
-      loading: layout.box(LoadingSkeleton(gridColumns: _listView ? null : columns)),
+      loading: _listView
+          ? layout.box(const LoadingSkeleton())
+          : GallerySkeleton(width: layout.width, level: level),
       empty: searching
           ? PageMessage(child: NoMatches(query: _search.text.trim()))
           : _tab == _VideoTab.favorites
@@ -319,13 +337,13 @@ class _VideosScreenState extends ConsumerState<VideosScreen> {
                   child: AppEmptyState(
                     icon: Icons.favorite_border_rounded,
                     title: 'No favorite videos yet',
-                    description: 'Open the menu on a video and choose Add to favorites.',
+                    description: 'Hold a video, tap More, then choose Add to favorites.',
                   ),
                 )
               : const EmptyLibrary(icon: Icons.movie_outlined, what: 'videos'),
       builder: (context, items) {
         _visible = items;
-        return _listView ? _list(layout, items) : _grid(layout, items, columns);
+        return _listView ? _list(layout, items) : _grid(layout, items, level);
       },
     );
   }
@@ -333,77 +351,39 @@ class _VideosScreenState extends ConsumerState<VideosScreen> {
   void _tap(IndexedMediaItem item) =>
       _selected.isEmpty ? _open(item) : _toggle(item.file.contentUri);
 
-  Widget _grid(PageLayout layout, List<IndexedMediaItem> items, int columns) {
-    const gap = AppSpacing.sm;
-    final cell = (layout.contentWidth - gap * (columns - 1)) / columns;
-    return SliverPadding(
-      padding: layout.padding,
-      sliver: SliverGrid.builder(
-        itemCount: items.length,
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: columns,
-          crossAxisSpacing: gap,
-          mainAxisSpacing: AppSpacing.xxs,
-          mainAxisExtent: cell * 10 / 16 + MediaQuery.textScalerOf(context).scale(44) + 18,
+  Widget _grid(PageLayout layout, List<IndexedMediaItem> items, int level) => GallerySliver(
+        sections: [(title: null, count: items.length)],
+        width: layout.width,
+        gutter: layout.gutter,
+        level: level,
+        zoom: _zoom,
+        onLevel: (level) => unawaited(
+          ref.read(appPreferencesProvider.notifier).setVideoGridLevel(level),
         ),
-        itemBuilder: (context, i) {
-          final item = items[i];
-          final f = item.file;
-          final textTheme = Theme.of(context).textTheme;
-          return Semantics(
-            button: true,
-            selected: _selected.contains(f.contentUri),
-            child: InkWell(
-              borderRadius: AppSpacing.borderRadiusMd,
-              onTap: () => _tap(item),
-              onLongPress: () => _toggle(f.contentUri),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  AspectRatio(
-                    aspectRatio: 16 / 10,
-                    child: MediaThumb(
-                      contentUri: f.contentUri,
-                      type: MediaType.video,
-                      durationMs: f.durationMs,
-                      isFavorite: item.isFavorite,
-                      selecting: _selected.isNotEmpty,
-                      selected: _selected.contains(f.contentUri),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Expanded(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                f.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: textTheme.titleSmall,
-                              ),
-                              Text(
-                                AppFormatters.formatBytes(f.sizeBytes),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: textTheme.bodySmall,
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (_selected.isEmpty) MoreButton(onPressed: () => _showActions(item)),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
+        itemBuilder: (_, i, size) => _tile(items[i], size),
+      );
+
+  Widget _tile(IndexedMediaItem item, double size) {
+    final f = item.file;
+    final selected = _selected.contains(f.contentUri);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: size < _namedFrom ? f.title : null,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _tap(item),
+        onLongPress: () => _toggle(f.contentUri),
+        child: MediaThumb(
+          contentUri: f.contentUri,
+          type: MediaType.video,
+          durationMs: f.durationMs,
+          caption: size < _namedFrom ? null : f.title,
+          size: size,
+          isFavorite: item.isFavorite,
+          selecting: _selected.isNotEmpty,
+          selected: selected,
+        ),
       ),
     );
   }
@@ -427,7 +407,6 @@ class _VideosScreenState extends ConsumerState<VideosScreen> {
               contentUri: f.contentUri,
               type: MediaType.video,
               durationMs: _selected.isEmpty ? f.durationMs : null,
-              borderRadius: AppSpacing.borderRadiusSm,
               selecting: _selected.isNotEmpty,
               selected: selected,
             ),

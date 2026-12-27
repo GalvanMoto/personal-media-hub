@@ -17,10 +17,10 @@ import '../../../shared/widgets/action_sheets.dart';
 import '../../../shared/widgets/app_empty_state.dart';
 import '../../../shared/widgets/app_loading.dart';
 import '../../../shared/widgets/app_page.dart';
+import '../../../shared/widgets/gallery_grid.dart';
 import '../../../shared/widgets/glass.dart';
 import '../../../shared/widgets/media_feed.dart';
 import '../../../shared/widgets/search_field.dart';
-import '../../../shared/widgets/section_header.dart';
 import 'photo_viewer_screen.dart';
 
 enum _PhotoTab { all, albums, favorites }
@@ -33,9 +33,10 @@ class PhotosScreen extends ConsumerStatefulWidget {
 }
 
 class _PhotosScreenState extends ConsumerState<PhotosScreen> {
-  static const int _pageSize = 160;
+  static const int _pageSize = 400;
 
   final TextEditingController _search = TextEditingController();
+  final GalleryZoom _zoom = GalleryZoom();
   final Set<String> _selected = <String>{};
   List<IndexedMediaItem> _visible = const <IndexedMediaItem>[];
   _PhotoTab _tab = _PhotoTab.all;
@@ -134,91 +135,94 @@ class _PhotosScreenState extends ConsumerState<PhotosScreen> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _back();
       },
-      child: AppPage(
-        title: album?.name ?? 'Photos',
-        onBack: album == null ? null : () => _show(_PhotoTab.albums),
-        scrollKey: PageStorageKey<String>('photos-${_tab.name}-${album?.id}'),
-        onNearEnd: () {
-          if (!showsAlbums && _visible.length >= _limit) setState(() => _limit += _pageSize);
-        },
-        actions: [
-          if (hasAccess && !showsAlbums)
-            RoundIconButton(
-              icon: _searchOpen ? Icons.close_rounded : Icons.search_rounded,
-              tooltip: _searchOpen ? 'Close search' : 'Search photos',
-              onPressed: _searchOpen ? _closeSearch : () => setState(() => _searchOpen = true),
-            ),
-        ],
-        floating: selecting
-            ? MediaSelectionBar(
-                count: _selected.length,
-                onClear: () => setState(_selected.clear),
-                onSelectAll: () => setState(
-                  () => _selected.addAll(_visible.map((i) => i.file.contentUri)),
+      child: GalleryPinch(
+        zoom: _zoom,
+        child: AppPage(
+          title: album?.name ?? 'Photos',
+          onBack: album == null ? null : () => _show(_PhotoTab.albums),
+          scrollKey: PageStorageKey<String>('photos-${_tab.name}-${album?.id}'),
+          onNearEnd: () {
+            if (!showsAlbums && _visible.length >= _limit) setState(() => _limit += _pageSize);
+          },
+          actions: [
+            if (hasAccess && !showsAlbums)
+              RoundIconButton(
+                icon: _searchOpen ? Icons.close_rounded : Icons.search_rounded,
+                tooltip: _searchOpen ? 'Close search' : 'Search photos',
+                onPressed: _searchOpen ? _closeSearch : () => setState(() => _searchOpen = true),
+              ),
+          ],
+          floating: selecting
+              ? MediaSelectionBar(
+                  count: _selected.length,
+                  onClear: () => setState(_selected.clear),
+                  onSelectAll: () => setState(
+                    () => _selected.addAll(_visible.map((i) => i.file.contentUri)),
+                  ),
+                  onShare: () => unawaited(
+                    shareMedia(context, ref, uris: _selected.toList(), mimeType: 'image/*'),
+                  ),
+                  onDelete: () => unawaited(_delete()),
+                )
+              : null,
+          slivers: (context, layout) {
+            if (permissions.isLoading && permission == null) {
+              return [layout.box(LoadingSkeleton(gridColumns: layout.columns(96, min: 3)))];
+            }
+            if (!hasAccess) {
+              return [
+                AccessGate(
+                  permission: permission,
+                  icon: Icons.photo_library_outlined,
+                  color: context.surfaces.photo,
+                  what: 'photos',
+                  description: 'Share all your photos, or only the ones you pick. '
+                      'Nothing is copied or uploaded.',
                 ),
-                onShare: () => unawaited(
-                  shareMedia(context, ref, uris: _selected.toList(), mimeType: 'image/*'),
-                ),
-                onDelete: () => unawaited(_delete()),
-              )
-            : null,
-        slivers: (context, layout) {
-          if (permissions.isLoading && permission == null) {
-            return [layout.box(LoadingSkeleton(gridColumns: layout.columns(96, min: 3)))];
-          }
-          if (!hasAccess) {
+              ];
+            }
             return [
-              AccessGate(
-                permission: permission,
-                icon: Icons.photo_library_outlined,
-                color: context.surfaces.photo,
-                what: 'photos',
-                description: 'Share all your photos, or only the ones you pick. '
-                    'Nothing is copied or uploaded.',
-              ),
+              if (permission?.status == PermissionStatusDto.limitedAccess)
+                layout.box(
+                  NoticeRow(
+                    text: 'Only the photos you picked are shown',
+                    actionLabel: 'Pick more',
+                    onAction: () => unawaited(requestAccess(ref, permission)),
+                  ),
+                  bottom: AppSpacing.sm,
+                ),
+              if (_searchOpen)
+                layout.box(
+                  SearchField(
+                    controller: _search,
+                    hintText: 'Search by file name',
+                    autofocus: true,
+                    onChanged: (_) => setState(() => _limit = _pageSize),
+                  ),
+                ),
+              if (album == null)
+                SliverToBoxAdapter(
+                  child: ChipBar(
+                    gutter: layout.gutter,
+                    children: [
+                      for (final tab in _PhotoTab.values)
+                        AppFilterChip(
+                          label: switch (tab) {
+                            _PhotoTab.all => 'All',
+                            _PhotoTab.albums => 'Albums',
+                            _PhotoTab.favorites => 'Favorites',
+                          },
+                          selected: _tab == tab,
+                          onSelected: () => _show(tab),
+                        ),
+                    ],
+                  ),
+                ),
+              const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xxs)),
+              if (showsAlbums) _albums(layout) else _photos(layout),
             ];
-          }
-          return [
-            if (permission?.status == PermissionStatusDto.limitedAccess)
-              layout.box(
-                NoticeRow(
-                  text: 'Only the photos you picked are shown',
-                  actionLabel: 'Pick more',
-                  onAction: () => unawaited(requestAccess(ref, permission)),
-                ),
-                bottom: AppSpacing.sm,
-              ),
-            if (_searchOpen)
-              layout.box(
-                SearchField(
-                  controller: _search,
-                  hintText: 'Search by file name',
-                  autofocus: true,
-                  onChanged: (_) => setState(() => _limit = _pageSize),
-                ),
-              ),
-            if (album == null)
-              SliverToBoxAdapter(
-                child: ChipBar(
-                  gutter: layout.gutter,
-                  children: [
-                    for (final tab in _PhotoTab.values)
-                      AppFilterChip(
-                        label: switch (tab) {
-                          _PhotoTab.all => 'All',
-                          _PhotoTab.albums => 'Albums',
-                          _PhotoTab.favorites => 'Favorites',
-                        },
-                        selected: _tab == tab,
-                        onSelected: () => _show(tab),
-                      ),
-                  ],
-                ),
-              ),
-            const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xxs)),
-            if (showsAlbums) _albums(layout) else _photos(layout),
-          ];
-        },
+          },
+        ),
       ),
     );
   }
@@ -250,9 +254,9 @@ class _PhotosScreenState extends ConsumerState<PhotosScreen> {
 
   Widget _photos(PageLayout layout) {
     final searching = _search.text.trim().isNotEmpty;
-    // Photos run almost to the screen edge, so more of each one shows.
-    const edge = 3.0;
-    final columns = ((layout.width - edge * 2) / 100).floor().clamp(3, 14);
+    final level = ref.watch(
+      appPreferencesProvider.select((p) => p.asData?.value.photoGridLevel ?? 2),
+    );
     return MediaFeed(
       query: (
         type: MediaType.image,
@@ -267,7 +271,7 @@ class _PhotosScreenState extends ConsumerState<PhotosScreen> {
         ascending: false,
         limit: _limit,
       ),
-      loading: layout.box(LoadingSkeleton(itemCount: 12, gridColumns: columns)),
+      loading: GallerySkeleton(width: layout.width, level: level),
       empty: searching
           ? PageMessage(child: NoMatches(query: _search.text.trim()))
           : _tab == _PhotoTab.favorites
@@ -282,35 +286,33 @@ class _PhotosScreenState extends ConsumerState<PhotosScreen> {
       builder: (context, items) {
         _visible = items;
         final now = DateTime.now();
-        final groups = <String, List<IndexedMediaItem>>{};
+        // Newest first, so each date is one unbroken run.
+        final sections = <GallerySection>[];
         for (final item in items) {
           final date = DateTime.fromMillisecondsSinceEpoch(item.file.dateModifiedMs);
-          groups.putIfAbsent(AppFormatters.formatDateGroup(date, now), () => []).add(item);
+          final title = AppFormatters.formatDateGroup(date, now);
+          if (sections.isNotEmpty && sections.last.title == title) {
+            sections.last = (title: title, count: sections.last.count + 1);
+          } else {
+            sections.add((title: title, count: 1));
+          }
         }
-        return SliverMainAxisGroup(
-          slivers: [
-            for (final MapEntry(key: label, value: group) in groups.entries) ...[
-              layout.box(SectionHeader(title: label), top: AppSpacing.xxs),
-              SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: edge),
-                sliver: SliverGrid.builder(
-                  itemCount: group.length,
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: columns,
-                    mainAxisSpacing: edge,
-                    crossAxisSpacing: edge,
-                  ),
-                  itemBuilder: (context, i) => _photo(group[i]),
-                ),
-              ),
-            ],
-          ],
+        return GallerySliver(
+          sections: sections,
+          width: layout.width,
+          gutter: layout.gutter,
+          level: level,
+          zoom: _zoom,
+          onLevel: (level) => unawaited(
+            ref.read(appPreferencesProvider.notifier).setPhotoGridLevel(level),
+          ),
+          itemBuilder: (_, i, size) => _photo(items[i], size),
         );
       },
     );
   }
 
-  Widget _photo(IndexedMediaItem item) {
+  Widget _photo(IndexedMediaItem item, double size) {
     final uri = item.file.contentUri;
     final selected = _selected.contains(uri);
     return Semantics(
@@ -325,7 +327,7 @@ class _PhotosScreenState extends ConsumerState<PhotosScreen> {
           child: MediaThumb(
             contentUri: uri,
             type: MediaType.image,
-            borderRadius: AppSpacing.borderRadiusXs,
+            size: size,
             isFavorite: item.isFavorite,
             selecting: _selected.isNotEmpty,
             selected: selected,

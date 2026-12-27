@@ -288,7 +288,9 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
               child: MediaThumb(
                 contentUri: f.contentUri,
                 type: f.mediaType,
-                borderRadius: AppSpacing.borderRadiusSm,
+                borderRadius: f.mediaType == MediaType.audio
+                    ? AppSpacing.borderRadiusSm
+                    : BorderRadius.zero,
                 iconSize: 22,
               ),
             ),

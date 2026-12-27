@@ -5,18 +5,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/di/providers.dart';
 import '../../core/theme/app_motion.dart';
-import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_theme.dart';
 
 /// Displays a REAL disk-cached thumbnail generated natively from Android MediaStore.
 /// Falls back honestly to a clean minimal icon surface if unavailable or unreadable.
-class RealThumbnail extends ConsumerWidget {
+class RealThumbnail extends ConsumerStatefulWidget {
   const RealThumbnail({
     required this.contentUri,
     required this.mediaType,
-    this.borderRadius = AppSpacing.borderRadiusMd,
+    this.borderRadius = BorderRadius.zero,
     this.fallbackIcon = Icons.broken_image_outlined,
     this.iconSize = 24,
+    this.size,
     super.key,
   });
 
@@ -26,52 +26,91 @@ class RealThumbnail extends ConsumerWidget {
   final IconData fallbackIcon;
   final double iconSize;
 
+  /// Width it is shown at. Small tiles then load small pictures and large tiles sharp ones.
+  final double? size;
+
+  static const List<int> _edges = [192, 320, 512, 768, 1024];
+
+  /// Picture size in pixels for a tile of [size].
+  static int edgeFor(double? size, double pixelRatio, {required bool high}) {
+    if (size == null) return high ? 512 : 320;
+    final needed = size * pixelRatio * 0.9;
+    final fit = _edges.indexWhere((edge) => edge >= needed);
+    final index = fit < 0 ? 3 : fit.clamp(0, 3);
+    return _edges[index + (high ? 1 : 0)];
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final edgePx = ref.watch(appPreferencesProvider).asData?.value.thumbnailEdgePx ?? 320;
-    final pathAsync = ref.watch(
+  ConsumerState<RealThumbnail> createState() => _RealThumbnailState();
+}
+
+class _RealThumbnailState extends ConsumerState<RealThumbnail> {
+  /// Already on screen, so a sharper version replaces it without fading in again.
+  bool _shown = false;
+
+  @override
+  void didUpdateWidget(RealThumbnail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.contentUri != widget.contentUri) _shown = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final high = ref.watch(
+      appPreferencesProvider.select((p) => p.asData?.value.thumbnailQuality == 'high'),
+    );
+    final edge = RealThumbnail.edgeFor(
+      widget.size,
+      MediaQuery.devicePixelRatioOf(context),
+      high: high,
+    );
+    final loaded = ref.watch(
       thumbnailPathProvider(
-        ThumbnailRequest(contentUri: contentUri, mediaType: mediaType, edgePx: edgePx),
+        ThumbnailRequest(
+          contentUri: widget.contentUri,
+          mediaType: widget.mediaType,
+          edgePx: edge,
+        ),
       ),
     );
     final surfaces = context.surfaces;
+    final path =
+        loaded.asData?.value ?? ref.read(shownThumbnailsProvider).pathFor(widget.contentUri);
+    final icon = Center(
+      child: Icon(widget.fallbackIcon, size: widget.iconSize, color: surfaces.textTertiary),
+    );
 
-    return ClipRRect(
-      borderRadius: borderRadius,
-      child: ColoredBox(
-        color: surfaces.surfaceHigh,
-        child: pathAsync.when(
-          data: (path) {
-            if (path == null || path.isEmpty) {
-              return Center(
-                child: Icon(fallbackIcon, size: iconSize, color: surfaces.textTertiary),
-              );
-            }
-            return Image.file(
-              File(path),
+    final content = ColoredBox(
+      color: surfaces.surfaceHigh,
+      child: path == null || path.isEmpty
+          ? (loaded.isLoading ? const SizedBox.expand() : icon)
+          : Image(
+              // Android may hand out a larger picture than asked for. Never keep more
+              // of it in memory than the tile can show.
+              image: ResizeImage(
+                FileImage(File(path)),
+                width: edge,
+                height: edge,
+                policy: ResizeImagePolicy.fit,
+              ),
               fit: BoxFit.cover,
               width: double.infinity,
               height: double.infinity,
               gaplessPlayback: true,
-              frameBuilder: (context, image, frame, wasReady) => wasReady
-                  ? image
-                  : AnimatedOpacity(
-                      opacity: frame == null ? 0 : 1,
-                      duration: AppMotion.effective(context, AppMotion.medium),
-                      curve: AppMotion.standard,
-                      child: image,
-                    ),
-              errorBuilder: (_, _, _) => Center(
-                child: Icon(fallbackIcon, size: iconSize, color: surfaces.textTertiary),
-              ),
-            );
-          },
-          loading: () => const SizedBox.expand(),
-          error: (_, _) => Center(
-            child: Icon(fallbackIcon, size: iconSize, color: surfaces.textTertiary),
-          ),
-        ),
-      ),
+              frameBuilder: (context, image, frame, wasReady) {
+                if (wasReady || frame != null) _shown = true;
+                return AnimatedOpacity(
+                  opacity: _shown ? 1 : 0,
+                  duration: AppMotion.effective(context, AppMotion.medium),
+                  curve: AppMotion.standard,
+                  child: image,
+                );
+              },
+              errorBuilder: (_, _, _) => icon,
+            ),
     );
+    return widget.borderRadius == BorderRadius.zero
+        ? content
+        : ClipRRect(borderRadius: widget.borderRadius, child: content);
   }
 }

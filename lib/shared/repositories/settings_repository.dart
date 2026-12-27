@@ -61,6 +61,8 @@ class DriftSettingsRepository implements SettingsRepository {
       themePreset: AppThemePreset.fromStorageKey(await read<String>(AppConstants.settingThemeMode)),
       accentColor: AppAccentColor.fromStorageKey(await read<String>(AppConstants.settingAccentColor)),
       defaultTabIndex: (await read<int>(AppConstants.settingDefaultTab) ?? 0).clamp(0, 4),
+      photoGridLevel: (await read<int>(AppConstants.settingPhotoGridLevel) ?? 2).clamp(0, 4),
+      videoGridLevel: (await read<int>(AppConstants.settingVideoGridLevel) ?? 0).clamp(0, 4),
       animationsEnabled: await read<bool>(AppConstants.settingAnimationsEnabled) ?? true,
       hapticsEnabled: await read<bool>(AppConstants.settingHapticsEnabled) ?? true,
       languageCode: await read<String>(AppConstants.settingLanguage) ?? 'system',

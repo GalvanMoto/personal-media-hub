@@ -85,7 +85,7 @@ class AppPage extends StatelessWidget {
               children: [
                 NotificationListener<ScrollUpdateNotification>(
                   onNotification: (n) {
-                    if (n.depth == 0 && n.metrics.extentAfter < 900) onNearEnd?.call();
+                    if (n.depth == 0 && n.metrics.extentAfter < 1800) onNearEnd?.call();
                     return false;
                   },
                   child: CustomScrollView(

@@ -51,6 +51,8 @@ class AppDatabase extends _$AppDatabase {
           }
         },
         beforeOpen: (OpeningDetails details) async {
+          // Wait for a write that is still running instead of failing.
+          await customStatement('PRAGMA busy_timeout = 5000;');
           await customStatement('PRAGMA foreign_keys = ON;');
           await customStatement('PRAGMA journal_mode = WAL;');
           await customStatement('PRAGMA synchronous = NORMAL;');

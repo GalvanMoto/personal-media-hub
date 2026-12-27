@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -29,8 +31,8 @@ class PhotoViewerArgs {
   final String heroPrefix;
 }
 
-/// Full-screen photos: swipe between them, pinch or double-tap to zoom, tap to hide
-/// the controls.
+/// Full-screen photos: swipe between them, pinch or double-tap to zoom, tap for nothing
+/// but the photo, pull down to go back and up for its details.
 class PhotoViewerScreen extends ConsumerStatefulWidget {
   const PhotoViewerScreen({required this.args, super.key});
 
@@ -40,17 +42,73 @@ class PhotoViewerScreen extends ConsumerStatefulWidget {
   ConsumerState<PhotoViewerScreen> createState() => _PhotoViewerScreenState();
 }
 
-class _PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> {
+class _PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen>
+    with SingleTickerProviderStateMixin {
   late final List<MediaFileRow> _items = [...widget.args.items];
   late int _index = widget.args.index.clamp(0, _items.length - 1);
   late final PageController _pages = PageController(initialPage: _index);
   bool _showControls = true;
   bool _zoomed = false;
 
+  /// Two fingers are down. Paging waits, or it would often win over the pinch.
+  bool _pinching = false;
+  int _fingers = 0;
+
+  /// How far the photo has been pulled towards closing.
+  late final AnimationController _pull = AnimationController.unbounded(vsync: this, value: 0);
+
   @override
   void dispose() {
+    unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+    _pull.dispose();
     _pages.dispose();
     super.dispose();
+  }
+
+  void _toggleControls() {
+    setState(() => _showControls = !_showControls);
+    unawaited(
+      SystemChrome.setEnabledSystemUIMode(
+        _showControls ? SystemUiMode.edgeToEdge : SystemUiMode.immersiveSticky,
+      ),
+    );
+  }
+
+  void _countFinger(int change) {
+    _fingers = math.max(0, _fingers + change);
+    final page = _pages.hasClients ? _pages.page ?? 0 : 0;
+    // A swipe already on its way to the next photo is left to finish.
+    if (_fingers > 1 && !_pinching && (page - page.round()).abs() < 0.01) {
+      setState(() => _pinching = true);
+    } else if (_fingers == 0 && _pinching) {
+      setState(() => _pinching = false);
+    }
+  }
+
+  void _pullEnd(DragEndDetails details) {
+    final speed = details.primaryVelocity ?? 0;
+    if (_pull.value > 110 || (_pull.value > 10 && speed > 700)) {
+      Navigator.of(context).pop();
+      return;
+    }
+    if (_pull.value <= 0 && speed < -700) unawaited(_showDetails());
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pull.value = 0;
+    } else {
+      _pull.animateWith(SpringSimulation(AppMotion.settle, _pull.value, 0, speed));
+    }
+  }
+
+  void _step(int by) {
+    final next = _index + by;
+    if (next < 0 || next >= _items.length) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pages.jumpToPage(next);
+    } else {
+      unawaited(
+        _pages.animateToPage(next, duration: AppMotion.medium, curve: AppMotion.standard),
+      );
+    }
   }
 
   Future<void> _delete() async {
@@ -157,22 +215,47 @@ class _PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> {
         body: Stack(
           fit: StackFit.expand,
           children: [
-            PageView.builder(
-              controller: _pages,
-              physics: _zoomed ? const NeverScrollableScrollPhysics() : null,
-              itemCount: _items.length,
-              onPageChanged: (i) => setState(() {
-                _index = i;
-                _zoomed = false;
-              }),
-              itemBuilder: (_, i) => _ZoomablePhoto(
-                key: ValueKey<String>(_items[i].id),
-                file: _items[i],
-                heroTag: i == _index ? '${widget.args.heroPrefix}-${_items[i].id}' : null,
-                onTap: () => setState(() => _showControls = !_showControls),
-                onZoomChanged: (zoomed) {
-                  if (zoomed != _zoomed) setState(() => _zoomed = zoomed);
-                },
+            Listener(
+              onPointerDown: (_) => _countFinger(1),
+              onPointerUp: (_) => _countFinger(-1),
+              onPointerCancel: (_) => _countFinger(-1),
+              child: GestureDetector(
+                onVerticalDragStart: _zoomed || _pinching ? null : (_) => _pull.stop(),
+                onVerticalDragUpdate: _zoomed || _pinching
+                    ? null
+                    : (d) => _pull.value = math.max(0, _pull.value + d.delta.dy),
+                onVerticalDragEnd: _zoomed || _pinching ? null : _pullEnd,
+                child: AnimatedBuilder(
+                  animation: _pull,
+                  builder: (context, child) => Transform.translate(
+                    offset: Offset(0, _pull.value),
+                    child: Transform.scale(
+                      scale: (1 - _pull.value / 1400).clamp(0.7, 1.0),
+                      child: child,
+                    ),
+                  ),
+                  child: PageView.builder(
+                    controller: _pages,
+                    // The photos beside this one are loaded before they are swiped to.
+                    allowImplicitScrolling: true,
+                    physics: _zoomed || _pinching ? const NeverScrollableScrollPhysics() : null,
+                    itemCount: _items.length,
+                    onPageChanged: (i) => setState(() {
+                      _index = i;
+                      _zoomed = false;
+                    }),
+                    itemBuilder: (_, i) => _ZoomablePhoto(
+                      key: ValueKey<String>(_items[i].id),
+                      file: _items[i],
+                      heroTag: i == _index ? '${widget.args.heroPrefix}-${_items[i].id}' : null,
+                      onTap: _toggleControls,
+                      onEdgeSwipe: _step,
+                      onZoomChanged: (zoomed) {
+                        if (zoomed != _zoomed) setState(() => _zoomed = zoomed);
+                      },
+                    ),
+                  ),
+                ),
               ),
             ),
             IgnorePointer(
@@ -302,6 +385,7 @@ class _ZoomablePhoto extends ConsumerStatefulWidget {
     required this.heroTag,
     required this.onTap,
     required this.onZoomChanged,
+    required this.onEdgeSwipe,
     super.key,
   });
 
@@ -310,75 +394,146 @@ class _ZoomablePhoto extends ConsumerStatefulWidget {
   final VoidCallback onTap;
   final ValueChanged<bool> onZoomChanged;
 
+  /// Swiped on while already at the side of a zoomed photo: -1 for back, 1 for next.
+  final ValueChanged<int> onEdgeSwipe;
+
   @override
   ConsumerState<_ZoomablePhoto> createState() => _ZoomablePhotoState();
 }
 
-class _ZoomablePhotoState extends ConsumerState<_ZoomablePhoto> {
+class _ZoomablePhotoState extends ConsumerState<_ZoomablePhoto>
+    with SingleTickerProviderStateMixin {
+  static const int _previewEdge = 1920;
+  static const int _detailEdge = 4096;
+
   final TransformationController _transform = TransformationController();
-  TapDownDetails? _doubleTap;
+  late final AnimationController _animation;
+  late final CurvedAnimation _curve;
+  Matrix4Tween _target = Matrix4Tween();
+
+  Offset _doubleTapAt = Offset.zero;
+  bool _atLeft = false;
+  bool _atRight = false;
   String? _sharpPath;
   bool _finished = false;
+  bool _detailAsked = false;
+
+  bool get _current => widget.heroTag != null;
+  double get _scale => _transform.value.getMaxScaleOnAxis();
 
   @override
   void initState() {
     super.initState();
-    _transform.addListener(_reportZoom);
-    unawaited(_load());
+    _animation = AnimationController(vsync: this, duration: AppMotion.medium)
+      ..addListener(() => _transform.value = _target.evaluate(_curve));
+    _curve = CurvedAnimation(parent: _animation, curve: AppMotion.standard);
+    _transform.addListener(_zoomChanged);
+    unawaited(_load(_previewEdge));
+  }
+
+  @override
+  void didUpdateWidget(_ZoomablePhoto oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Swiped away: next time it starts whole again.
+    if (oldWidget.heroTag != null && !_current) {
+      _animation.stop();
+      _transform.value = Matrix4.identity();
+    }
   }
 
   @override
   void dispose() {
+    _curve.dispose();
+    _animation.dispose();
     _transform.dispose();
+    // Full-size photos are by far the largest thing in memory, so they go at once.
+    final path = _sharpPath;
+    if (path != null) unawaited(FileImage(File(path)).evict());
     super.dispose();
   }
 
-  void _reportZoom() => widget.onZoomChanged(_transform.value.getMaxScaleOnAxis() > 1.01);
+  void _zoomChanged() {
+    if (!_current) return;
+    widget.onZoomChanged(_scale > 1.01);
+    final longest = math.max(widget.file.widthPx ?? 0, widget.file.heightPx ?? 0);
+    if (_scale > 1.8 && !_detailAsked && longest > _previewEdge) {
+      _detailAsked = true;
+      unawaited(_load(_detailEdge));
+    }
+  }
 
-  Future<void> _load() async {
+  Future<void> _load(int edge) async {
     String? path;
     try {
       path = await ref
           .read(systemPlatformServiceProvider)
-          .getImagePreviewPath(contentUri: widget.file.contentUri);
+          .getImagePreviewPath(contentUri: widget.file.contentUri, maxEdgePx: edge);
     } on PlatformException {
-      // Falls through to the message below.
+      // Falls through to what is already shown, or the message below.
     }
-    if (mounted) {
-      setState(() {
-        _sharpPath = path;
-        _finished = true;
-      });
-    }
+    if (!mounted) return;
+    final old = _sharpPath;
+    // The larger version can be ready first.
+    if (edge == _previewEdge && old != null) return;
+    setState(() {
+      _sharpPath = path ?? old;
+      _finished = true;
+    });
+    if (old != null && path != null && old != path) unawaited(FileImage(File(old)).evict());
   }
 
   void _toggleZoom() {
-    if (_transform.value.getMaxScaleOnAxis() > 1.01) {
-      _transform.value = Matrix4.identity();
+    final Matrix4 to;
+    if (_scale > 1.01) {
+      to = Matrix4.identity();
+    } else {
+      const scale = 2.5;
+      to = Matrix4.identity()
+        ..translateByDouble(
+          -_doubleTapAt.dx * (scale - 1),
+          -_doubleTapAt.dy * (scale - 1),
+          0,
+          1,
+        )
+        ..scaleByDouble(scale, scale, scale, 1);
+    }
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _transform.value = to;
       return;
     }
-    final at = _doubleTap?.localPosition ?? Offset.zero;
-    const scale = 2.5;
-    _transform.value = Matrix4.identity()
-      ..translateByDouble(-at.dx * (scale - 1), -at.dy * (scale - 1), 0, 1)
-      ..scaleByDouble(scale, scale, scale, 1);
+    _target = Matrix4Tween(begin: _transform.value, end: to);
+    unawaited(_animation.forward(from: 0));
+  }
+
+  void _touched(ScaleStartDetails details) {
+    _animation.stop();
+    final width = context.size?.width ?? 0;
+    final left = _transform.value.storage[12];
+    _atLeft = left > -1;
+    _atRight = left < -(_scale - 1) * width + 1;
+  }
+
+  void _released(ScaleEndDetails details) {
+    final speed = details.velocity.pixelsPerSecond;
+    if (_scale <= 1.01 || speed.dx.abs() < 700 || speed.dx.abs() < speed.dy.abs() * 2) return;
+    if (speed.dx > 0 && _atLeft) widget.onEdgeSwipe(-1);
+    if (speed.dx < 0 && _atRight) widget.onEdgeSwipe(1);
   }
 
   @override
   Widget build(BuildContext context) {
-    final edge = ref.watch(appPreferencesProvider).asData?.value.thumbnailEdgePx ?? 320;
-    final thumbnail = ref
-        .watch(
-          thumbnailPathProvider(
-            ThumbnailRequest(
-              contentUri: widget.file.contentUri,
-              mediaType: 'image',
-              edgePx: edge,
-            ),
-          ),
-        )
-        .asData
-        ?.value;
+    // Whatever size the gallery had is on screen at once.
+    final shown = ref.read(shownThumbnailsProvider).pathFor(widget.file.contentUri);
+    final thumbnail = _sharpPath != null || shown != null
+        ? shown
+        : ref
+            .watch(
+              thumbnailPathProvider(
+                ThumbnailRequest(contentUri: widget.file.contentUri, mediaType: 'image'),
+              ),
+            )
+            .asData
+            ?.value;
     final path = _sharpPath ?? thumbnail;
     final tag = widget.heroTag;
 
@@ -390,8 +545,10 @@ class _ZoomablePhotoState extends ConsumerState<_ZoomablePhoto> {
         width: double.infinity,
         height: double.infinity,
         gaplessPlayback: true,
+        filterQuality: FilterQuality.medium,
         semanticLabel: widget.file.displayName,
-        errorBuilder: (_, _, _) => const _Unreadable(),
+        errorBuilder: (_, _, _) =>
+            _finished ? const _Unreadable() : const AppLoadingIndicator(),
       );
     } else if (_finished) {
       content = const _Unreadable();
@@ -401,11 +558,13 @@ class _ZoomablePhotoState extends ConsumerState<_ZoomablePhoto> {
 
     return GestureDetector(
       onTap: widget.onTap,
-      onDoubleTapDown: (d) => _doubleTap = d,
+      onDoubleTapDown: (d) => _doubleTapAt = d.localPosition,
       onDoubleTap: _toggleZoom,
       child: InteractiveViewer(
         transformationController: _transform,
-        maxScale: 6,
+        maxScale: 8,
+        onInteractionStart: _touched,
+        onInteractionEnd: _released,
         child: SizedBox.expand(child: tag == null ? content : Hero(tag: tag, child: content)),
       ),
     );

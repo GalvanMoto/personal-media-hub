@@ -11,6 +11,8 @@ abstract final class AppConstants {
   static const String settingThemeMode = 'ui.theme_mode';
   static const String settingAccentColor = 'ui.accent_color';
   static const String settingDefaultTab = 'ui.default_tab';
+  static const String settingPhotoGridLevel = 'ui.photo_grid_level';
+  static const String settingVideoGridLevel = 'ui.video_grid_level';
   static const String settingAnimationsEnabled = 'ui.animations_enabled';
   static const String settingHapticsEnabled = 'ui.haptics_enabled';
   static const String settingLanguage = 'ui.language';

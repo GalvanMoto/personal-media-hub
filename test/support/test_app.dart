@@ -123,7 +123,7 @@ class TestPlatform implements SystemPlatformService {
     scans++;
     _scanController.add(<Object?, Object?>{
       'type': 'completed',
-      'completedAtMs': 0,
+      'completedAtMs': DateTime.now().millisecondsSinceEpoch,
       'maxVideoGen': 0,
       'maxAudioGen': 0,
       'maxImageGen': 0,

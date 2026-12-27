@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../../../core/database/converters.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/database/daos/media_library_dao.dart';
 import '../../../core/di/providers.dart';
@@ -182,7 +183,9 @@ class _DuplicatesScreenState extends ConsumerState<DuplicatesScreen> {
               child: MediaThumb(
                 contentUri: c.file.contentUri,
                 type: c.file.mediaType,
-                borderRadius: AppSpacing.borderRadiusSm,
+                borderRadius: c.file.mediaType == MediaType.audio
+                    ? AppSpacing.borderRadiusSm
+                    : BorderRadius.zero,
                 iconSize: 22,
               ),
             ),
@@ -437,7 +440,9 @@ class _StorageSettingsScreenState extends ConsumerState<StorageSettingsScreen> {
         }
       }
       // Pages still open would otherwise point at the deleted thumbnails.
-      ref.invalidate(thumbnailPathProvider);
+      ref
+        ..invalidate(thumbnailPathProvider)
+        ..invalidate(shownThumbnailsProvider);
     } catch (_) {
       message = "Couldn't clear all of the cache.";
     }

@@ -9,6 +9,11 @@ import 'app.dart';
 Future<void> bootstrap() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Room for a few screens of thumbnails and the open photo, not for everything scrolled past.
+  PaintingBinding.instance.imageCache
+    ..maximumSize = 600
+    ..maximumSizeBytes = 80 << 20;
+
   final logger = AppLogger();
 
   FlutterError.onError = (FlutterErrorDetails details) {

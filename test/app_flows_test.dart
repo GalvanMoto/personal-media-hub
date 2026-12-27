@@ -53,7 +53,8 @@ void main() {
     expect(platform.requested, ['media_video', 'media_audio', 'media_images']);
     expect(platform.scans, greaterThan(0));
     expect(find.text('Bring your media in'), findsNothing);
-    expect(find.text('Library is up to date'), findsOneWidget);
+    // Nothing left to do, so nothing about scanning is shown.
+    expect(find.text('Scan now'), findsNothing);
   });
 
   testWidgets('every library tab explains missing access and offers the way in', (tester) async {

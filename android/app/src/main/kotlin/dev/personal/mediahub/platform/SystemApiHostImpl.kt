@@ -19,6 +19,9 @@ import dev.personal.mediahub.storage.ThumbnailCacheManager
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.EventChannel
 import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingDeque
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 class PermissionsHostApiImpl(
     private val permissionManager: PermissionManager,
@@ -70,6 +73,10 @@ class MediaLibraryHostApiImpl(
     private val changeSinkProvider: () -> EventChannel.EventSink?,
 ) : MediaLibraryHostApi {
     private val workerExecutor = Executors.newCachedThreadPool()
+
+    // Reading pictures takes memory and processor time, so only a few run at once.
+    private val thumbnailExecutor = newestFirstExecutor(threads = 4)
+    private val previewExecutor = newestFirstExecutor(threads = 2)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val thumbnailCache = ThumbnailCacheManager(context)
     private val exifReader = ExifReader(context)
@@ -133,7 +140,7 @@ class MediaLibraryHostApiImpl(
         heightPx: Long,
         callback: (Result<String?>) -> Unit,
     ) {
-        workerExecutor.execute {
+        thumbnailExecutor.execute {
             val path = thumbnailCache.getOrCreateThumbnail(
                 contentUriString = contentUri,
                 mediaType = mediaType,
@@ -149,7 +156,7 @@ class MediaLibraryHostApiImpl(
         maxEdgePx: Long,
         callback: (Result<String?>) -> Unit,
     ) {
-        workerExecutor.execute {
+        previewExecutor.execute {
             val path = thumbnailCache.getOrCreateImagePreview(contentUri, maxEdgePx.toInt())
             mainHandler.post { callback(Result.success(path)) }
         }
@@ -340,6 +347,18 @@ class MediaLibraryHostApiImpl(
         observer.stop()
         indexer.shutdown()
         workerExecutor.shutdownNow()
+        thumbnailExecutor.shutdownNow()
+        previewExecutor.shutdownNow()
+    }
+
+    /** After a fast scroll, what is on screen now loads before what has already passed. */
+    private fun newestFirstExecutor(threads: Int): ThreadPoolExecutor {
+        val queue = object : LinkedBlockingDeque<Runnable>() {
+            override fun offer(e: Runnable): Boolean = offerFirst(e)
+        }
+        return ThreadPoolExecutor(threads, threads, 30L, TimeUnit.SECONDS, queue) { task ->
+            Thread(task, "pictures").apply { priority = Thread.NORM_PRIORITY - 1 }
+        }.apply { allowCoreThreadTimeOut(true) }
     }
 }
 

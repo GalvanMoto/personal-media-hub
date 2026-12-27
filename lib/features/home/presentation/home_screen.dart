@@ -52,7 +52,7 @@ class HomeScreen extends ConsumerWidget {
         ),
       ],
       slivers: (context, layout) => [
-        layout.box(const _LibraryStatus(), bottom: AppSpacing.md),
+        layout.box(const _LibraryStatus()),
         layout.box(
           AdaptiveColumns(
             layout: layout,
@@ -71,7 +71,8 @@ class HomeScreen extends ConsumerWidget {
   }
 }
 
-/// One line about the library, with the single most useful next step.
+/// The one thing the library needs from the user. Nothing at all once it is up to date:
+/// new files are picked up by themselves, and a scan can be started in Settings.
 class _LibraryStatus extends ConsumerWidget {
   const _LibraryStatus();
 
@@ -83,94 +84,95 @@ class _LibraryStatus extends ConsumerWidget {
     final permissions = ref.watch(permissionsProvider).asData?.value;
     final lastScanAt =
         ref.watch(appPreferencesProvider.select((p) => p.asData?.value.lastScanAtMs));
-    if (permissions == null) return const AppSkeletonBox(height: 58);
+    if (permissions == null) return const SizedBox.shrink();
 
     if (sync.isScanning) {
-      return MediaCard(
-        padding: const EdgeInsets.fromLTRB(AppSpacing.md, 6, 6, AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    sync.totalCount > 0
-                        ? 'Checking ${sync.scannedCount} of ${sync.totalCount} files'
-                        : 'Looking for media',
-                    style: textTheme.titleMedium,
+      // Later scans only pick up changes and are over in a moment.
+      if (lastScanAt != null) return const SizedBox.shrink();
+      return _spaced(
+        MediaCard(
+          padding: const EdgeInsets.fromLTRB(AppSpacing.md, 6, 6, AppSpacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      sync.totalCount > 0
+                          ? 'Checking ${sync.scannedCount} of ${sync.totalCount} files'
+                          : 'Looking for media',
+                      style: textTheme.titleMedium,
+                    ),
                   ),
-                ),
-                TextButton(
-                  onPressed: () => unawaited(ref.read(mediaSyncProvider.notifier).cancelScan()),
-                  child: const Text('Stop'),
-                ),
-              ],
-            ),
-            Padding(
-              padding: const EdgeInsets.only(right: 10),
-              child: LinearProgressIndicator(
-                value: sync.progress ?? (MediaQuery.disableAnimationsOf(context) ? 0 : null),
-                minHeight: 6,
-                borderRadius: AppSpacing.borderRadiusPill,
+                  TextButton(
+                    onPressed: () => unawaited(ref.read(mediaSyncProvider.notifier).cancelScan()),
+                    child: const Text('Stop'),
+                  ),
+                ],
               ),
-            ),
-          ],
+              Padding(
+                padding: const EdgeInsets.only(right: 10),
+                child: LinearProgressIndicator(
+                  value: sync.progress ?? (MediaQuery.disableAnimationsOf(context) ? 0 : null),
+                  minHeight: 6,
+                  borderRadius: AppSpacing.borderRadiusPill,
+                ),
+              ),
+            ],
+          ),
         ),
       );
     }
 
     if (!permissions.any((p) => p.isMediaLibrary && p.allowsReading)) {
-      return MediaCard(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Bring your media in', style: textTheme.titleLarge),
-            const SizedBox(height: AppSpacing.xxs),
-            Text(
-              'Allow access to the videos, music and photos on this phone. '
-              'They stay on the phone.',
-              style: textTheme.bodyMedium,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            AppButton(
-              label: 'Allow access',
-              isExpanded: true,
-              onPressed: () => unawaited(requestAllAccess(ref)),
-            ),
-          ],
+      return _spaced(
+        MediaCard(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Bring your media in', style: textTheme.titleLarge),
+              const SizedBox(height: AppSpacing.xxs),
+              Text(
+                'Allow access to the videos, music and photos on this phone. '
+                'They stay on the phone.',
+                style: textTheme.bodyMedium,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              AppButton(
+                label: 'Allow access',
+                isExpanded: true,
+                onPressed: () => unawaited(requestAllAccess(ref)),
+              ),
+            ],
+          ),
         ),
       );
     }
 
     final failed = sync.lastError != null;
-    return AppGroup(
-      children: [
-        AppRow(
-          icon: failed ? Icons.error_outline_rounded : Icons.check_rounded,
-          iconColor: failed ? surfaces.error : surfaces.success,
-          title: failed
-              ? "The last scan didn't finish"
-              : lastScanAt == null
-                  ? 'Your library is ready to scan'
-                  : 'Library is up to date',
-          subtitle: failed
-              ? 'Some files may be missing.'
-              : lastScanAt == null
-                  ? null
-                  : 'Checked ${AppFormatters.formatWhen(
-                      DateTime.fromMillisecondsSinceEpoch(lastScanAt),
-                      DateTime.now(),
-                    )}',
-          trailing: TextButton(
-            onPressed: () => unawaited(ref.read(mediaSyncProvider.notifier).startFullScan()),
-            child: Text(failed ? 'Try again' : 'Scan now'),
+    if (!failed && lastScanAt != null) return const SizedBox.shrink();
+    return _spaced(
+      AppGroup(
+        children: [
+          AppRow(
+            icon: failed ? Icons.error_outline_rounded : Icons.sync_rounded,
+            iconColor: failed ? surfaces.error : surfaces.success,
+            title: failed ? "The last scan didn't finish" : 'Your library is ready to scan',
+            subtitle: failed ? 'Some files may be missing.' : null,
+            trailing: TextButton(
+              onPressed: () => unawaited(ref.read(mediaSyncProvider.notifier).startFullScan()),
+              child: Text(failed ? 'Try again' : 'Scan now'),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
+
+  static Widget _spaced(Widget child) =>
+      Padding(padding: const EdgeInsets.only(bottom: AppSpacing.md), child: child);
 }
 
 /// The newest files, with the latest one large.
@@ -201,7 +203,7 @@ class _RecentMosaic extends ConsumerWidget {
         const SectionHeader(title: 'Recently added'),
         LayoutBuilder(
           builder: (context, constraints) {
-            const gap = 6.0;
+            const gap = 2.0;
             final columns = constraints.maxWidth >= 560 ? 5 : 3;
             final cell = (constraints.maxWidth - gap * (columns - 1)) / columns;
             final slots = _slots(files.length, columns);
@@ -216,7 +218,12 @@ class _RecentMosaic extends ConsumerWidget {
                       top: s.row * (cell + gap),
                       width: s.span * cell + (s.span - 1) * gap,
                       height: s.span * cell + (s.span - 1) * gap,
-                      child: _tile(context, ref, files[i], large: s.span > 1),
+                      child: _tile(
+                        context,
+                        ref,
+                        files[i],
+                        size: s.span * cell,
+                      ),
                     ),
                 ],
               ),
@@ -227,13 +234,13 @@ class _RecentMosaic extends ConsumerWidget {
     );
   }
 
-  Widget _tile(BuildContext context, WidgetRef ref, MediaFileRow file, {required bool large}) {
+  Widget _tile(BuildContext context, WidgetRef ref, MediaFileRow file, {required double size}) {
     final thumb = MediaThumb(
       contentUri: file.contentUri,
       type: file.mediaType,
       durationMs: file.durationMs,
-      borderRadius: large ? AppSpacing.borderRadiusLg : AppSpacing.borderRadiusMd,
-      iconSize: large ? 40 : 26,
+      size: size,
+      iconSize: size > 180 ? 40 : 26,
     );
     return Semantics(
       button: true,

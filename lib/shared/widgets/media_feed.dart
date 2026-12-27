@@ -182,8 +182,10 @@ class MediaThumb extends StatelessWidget {
   const MediaThumb({
     required this.contentUri,
     required this.type,
-    this.borderRadius = AppSpacing.borderRadiusMd,
+    this.borderRadius = BorderRadius.zero,
     this.durationMs,
+    this.caption,
+    this.size,
     this.isFavorite = false,
     this.selecting = false,
     this.selected = false,
@@ -195,6 +197,12 @@ class MediaThumb extends StatelessWidget {
   final MediaType type;
   final BorderRadius borderRadius;
   final int? durationMs;
+
+  /// Name along the bottom edge, for tiles large enough to read it on.
+  final String? caption;
+
+  /// Width of the tile, so it loads a picture that is just sharp enough.
+  final double? size;
   final bool isFavorite;
   final bool selecting;
   final bool selected;
@@ -210,6 +218,24 @@ class MediaThumb extends StatelessWidget {
   Widget build(BuildContext context) {
     final surfaces = context.surfaces;
     final duration = durationMs;
+    final caption = this.caption;
+    final width = size;
+    final small = width != null && width < 90;
+    final length = duration == null || duration <= 0 || (width != null && width < 56)
+        ? null
+        : DecoratedBox(
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.62),
+              borderRadius: AppSpacing.borderRadiusPill,
+            ),
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: small ? 5 : 7, vertical: small ? 1 : 2),
+              child: Text(
+                AppFormatters.formatDuration(Duration(milliseconds: duration)),
+                style: Theme.of(context).textTheme.labelSmall!.copyWith(color: Colors.white),
+              ),
+            ),
+          );
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -223,31 +249,51 @@ class MediaThumb extends StatelessWidget {
             borderRadius: borderRadius,
             fallbackIcon: iconFor(type),
             iconSize: iconSize,
+            size: size,
           ),
         ),
-        if (duration != null && duration > 0)
+        if (caption != null)
           Positioned(
-            right: 6,
-            bottom: 6,
+            left: 0,
+            right: 0,
+            bottom: 0,
             child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.62),
-                borderRadius: AppSpacing.borderRadiusPill,
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0x00000000), Color(0xB3000000)],
+                ),
               ),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                child: Text(
-                  AppFormatters.formatDuration(Duration(milliseconds: duration)),
-                  style: Theme.of(context).textTheme.labelSmall!.copyWith(color: Colors.white),
+                padding: const EdgeInsets.fromLTRB(8, 24, 6, 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        caption,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context)
+                            .textTheme
+                            .labelMedium!
+                            .copyWith(color: Colors.white),
+                      ),
+                    ),
+                    if (length != null) ...[const SizedBox(width: 6), length],
+                  ],
                 ),
               ),
             ),
-          ),
+          )
+        else if (length != null)
+          Positioned(right: small ? 3 : 6, bottom: small ? 3 : 6, child: length),
         if (isFavorite && !selecting)
-          const Positioned(
+          Positioned(
             left: 6,
-            bottom: 6,
-            child: Icon(
+            top: caption == null ? null : 6,
+            bottom: caption == null ? 6 : null,
+            child: const Icon(
               Icons.favorite_rounded,
               size: 15,
               color: Colors.white,
@@ -301,17 +347,14 @@ class FolderTile extends ConsumerWidget {
       caption: caption,
       onTap: onTap,
       cover: cover == null
-          ? DecoratedBox(
-              decoration: BoxDecoration(
-                color: context.surfaces.surfaceHigh,
-                borderRadius: AppSpacing.borderRadiusLg,
-              ),
+          ? ColoredBox(
+              color: context.surfaces.surfaceHigh,
               child: Icon(Icons.folder_rounded, color: context.surfaces.folder, size: 34),
             )
           : MediaThumb(
               contentUri: cover.file.contentUri,
               type: type,
-              borderRadius: AppSpacing.borderRadiusLg,
+              size: 190,
             ),
     );
   }
@@ -410,6 +453,7 @@ class MediaSelectionBar extends StatelessWidget {
     required this.onShare,
     this.onAddToPlaylist,
     this.onDelete,
+    this.onMore,
     super.key,
   });
 
@@ -419,6 +463,9 @@ class MediaSelectionBar extends StatelessWidget {
   final VoidCallback onShare;
   final VoidCallback? onAddToPlaylist;
   final VoidCallback? onDelete;
+
+  /// The full menu, when a single item is picked.
+  final VoidCallback? onMore;
 
   @override
   Widget build(BuildContext context) => SelectionBar(
@@ -448,6 +495,7 @@ class MediaSelectionBar extends StatelessWidget {
               color: context.surfaces.error,
               icon: const Icon(Icons.delete_outline_rounded),
             ),
+          if (onMore != null) MoreButton(onPressed: onMore!),
         ],
       );
 }

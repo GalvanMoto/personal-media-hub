@@ -4,6 +4,16 @@ All notable changes are recorded here (Keep a Changelog format).
 
 ## [Unreleased]
 
+### Gallery (2026-12-27)
+- Pinch anywhere in Photos or Videos to change the tile size, in five steps. The tiles follow the fingers, what is under them stays there, and the size is remembered for each screen.
+- Photos and videos are square tiles from edge to edge, without rounded corners. Large video tiles show the name; the list view and "More" (hold a video) have the rest.
+- Thumbnails suit the size they are shown at: small pictures for small tiles, sharp ones for large tiles.
+- Photo viewer: tapping hides everything but the photo, including Android's bars. Pull down to go back, up quickly for details. Double-tap zooms smoothly, more detail loads while zoomed in, and swiping past the side of a zoomed photo goes on to the next.
+- Video player: spread two fingers to fill the screen, pinch to see the whole picture.
+- Home no longer says that the library is up to date. The card shows only when something needs doing. "Scan now" is in Settings, Scanning and folders.
+- Smoother and lighter: only tiles on screen are built, at most four thumbnails are read at once and the newest first, photos beside the open one load ahead, full-size photos leave memory when swiped away, and the app asks for the display's highest refresh rate.
+- Fixed: opening the app again over a permission prompt started a second copy, and the two locked each other out of the database, so the scan failed.
+
 ### Player (2026-12-27)
 - Videos and music play inside the app instead of opening another one. "Open in another app" stays in both players.
 - Sound the phone has no decoder for (Dolby Digital, Dolby Digital Plus, TrueHD, DTS) is decoded with FFmpeg. Picture and all other sound use the phone's own decoders.

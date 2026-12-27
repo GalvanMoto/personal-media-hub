@@ -1,6 +1,7 @@
 package dev.personal.mediahub
 
 import android.content.Intent
+import android.os.Bundle
 import dev.personal.mediahub.media.PlaybackClient
 import dev.personal.mediahub.notifications.AppNotificationManager
 import dev.personal.mediahub.permissions.PermissionManager
@@ -38,6 +39,27 @@ class MainActivity : FlutterActivity() {
     private var changeSink: EventChannel.EventSink? = null
     private var permissionSink: EventChannel.EventSink? = null
     private var connectivityHandler: ConnectivityEventHandler? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // Android can start a second copy on top of a permission or delete prompt. Two copies
+        // would write to one database, so the new one makes way for the one below.
+        if (!isTaskRoot) finish()
+        super.onCreate(savedInstanceState)
+        if (!isFinishing) useSmoothestDisplayMode()
+    }
+
+    /** Many phones keep apps that do not ask at 60 Hz. */
+    private fun useSmoothestDisplayMode() {
+        @Suppress("DEPRECATION")
+        val display = windowManager.defaultDisplay ?: return
+        val now = display.mode
+        val best = display.supportedModes
+            .filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
+            .maxByOrNull { it.refreshRate } ?: return
+        if (best.refreshRate > now.refreshRate + 1) {
+            window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
