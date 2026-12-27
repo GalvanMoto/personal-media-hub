@@ -36,7 +36,7 @@ class _VideosScreenState extends ConsumerState<VideosScreen> {
   static const int _pageSize = 200;
 
   /// Tiles this wide have room for the name.
-  static const double _namedFrom = 150;
+  static const double _namedFrom = 120;
 
   final TextEditingController _search = TextEditingController();
   final GalleryZoom _zoom = GalleryZoom();
