@@ -284,11 +284,11 @@ class PhotoEditor(private val context: Context) {
     }
 }
 
-/** A whole head around the point between the eyes, cut off at the edges of the photo. */
+/** A whole head, hair included, around the point between the eyes, cut off at the edges of the photo. */
 fun faceBox(x: Float, y: Float, eyes: Float, width: Int, height: Int): FaceBox {
     val left = ((x - eyes * 1.5) / width).coerceIn(0.0, 1.0)
     val right = ((x + eyes * 1.5) / width).coerceIn(0.0, 1.0)
-    val top = ((y - eyes * 1.7) / height).coerceIn(0.0, 1.0)
+    val top = ((y - eyes * 2.3) / height).coerceIn(0.0, 1.0)
     val bottom = ((y + eyes * 2.1) / height).coerceIn(0.0, 1.0)
     return FaceBox(left, top, right - left, bottom - top)
 }

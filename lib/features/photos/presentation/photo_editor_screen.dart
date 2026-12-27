@@ -645,11 +645,12 @@ class _EditorState extends ConsumerState<_Editor> {
   }
 
   Widget _crop(EditorPhoto photo) {
+    final aspect = _aspect();
     final ideas = _ideas ??= suggestCrops(
       turnSample(photo.sample, _edit),
+      shape: aspect,
       faces: [for (final f in _faces) placeAfterTurning(f, _edit)],
     );
-    final aspect = _aspect();
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [

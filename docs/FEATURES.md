@@ -61,7 +61,7 @@ Allowed statuses:
 | Feature | Status | Notes |
 | :--- | :--- | :--- |
 | Real Photo Gallery (Timeline, Albums/Folders, Favorites, limited-access banner) | Implemented | Multi-select Share & `MediaStore.createDeleteRequest` delete |
-| Photo editor (35 filters, adjustments, Auto, smart crops, saves a full-size copy, opens the phone's own editor) | Implemented | `PhotoEditorScreen` + `PhotoEditor.kt`; not yet tried on a phone |
+| Photo editor (35 filters, adjustments, Auto, smart crops, saves a full-size copy, opens the phone's own editor) | Implemented | `PhotoEditorScreen` + `PhotoEditor.kt`; checked on the OPPO Find X8 |
 | Full-screen `PhotoViewerScreen` (downsampled native preview, zoom/pan, real `ExifInterface` sheet) | Implemented | Persists EXIF tags back to Drift `media_metadata` |
 | Non-destructive editing (crop, rotate, lossless optimization) | Not Started | Planned for later phase |
 

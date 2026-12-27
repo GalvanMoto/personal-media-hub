@@ -480,8 +480,13 @@ class CropIdea {
 
 /// Suggests crops that keep what stands out, with it on a third of the picture or in the
 /// middle. Faces count most and are never cut. [photo] and [faces] are as the photo is
-/// shown, already turned.
-List<CropIdea> suggestCrops(PhotoSample photo, {List<Rect> faces = const []}) {
+/// shown, already turned. [shape] is the real photo's width by height; the small one is
+/// rounded to whole points, which would make every crop slightly off.
+List<CropIdea> suggestCrops(
+  PhotoSample photo, {
+  List<Rect> faces = const [],
+  double? shape,
+}) {
   final w = photo.width, h = photo.height;
   if (w < 8 || h < 8) return const [];
   final weights = _standsOut(photo, faces);
@@ -501,7 +506,7 @@ List<CropIdea> suggestCrops(PhotoSample photo, {List<Rect> faces = const []}) {
   if (total <= 0) return const [];
 
   final focus = _focus(weights, w, h, faces);
-  final aspect = w / h;
+  final aspect = shape ?? w / h;
 
   Rect? best(double ratio, List<double> scales) {
     // The largest crop of this shape that fits.
@@ -540,7 +545,7 @@ List<CropIdea> suggestCrops(PhotoSample photo, {List<Rect> faces = const []}) {
   final ideas = <CropIdea>[
     for (final (name, ratio, scales) in [
       ('Best', aspect, const [0.9, 0.8, 0.7, 0.6]),
-      ('Close-up', aspect, const [0.55, 0.45]),
+      ('Close-up', aspect, const [0.66, 0.58]),
       ('Post 4:5', 4 / 5, const [1.0, 0.9, 0.8]),
       ('Square', 1.0, const [1.0, 0.9, 0.8]),
       ('Wide 16:9', 16 / 9, const [1.0, 0.9, 0.8]),

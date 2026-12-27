@@ -116,6 +116,13 @@ void main() {
     expect(square.width * 120 / (square.height * 80), closeTo(1, 1e-6));
   });
 
+  test('crops have the exact shape of the real photo, not of the small one', () {
+    // 4096 by 2304 becomes 120 by 68, which is not quite the same shape.
+    final photo = sample(120, 68, (x, y) => (x * 2, y * 3, (x * y) % 255));
+    final post = suggestCrops(photo, shape: 4096 / 2304).firstWhere((i) => i.name == 'Post 4:5');
+    expect(post.crop.width * 4096 / (post.crop.height * 2304), closeTo(0.8, 1e-6));
+  });
+
   test('a face is never cut, and a crop that would cut it is not suggested', () {
     final plain = sample(120, 80, (x, y) => (100 + x ~/ 2, 120, 140));
     const face = Rect.fromLTRB(0.05, 0.1, 0.25, 0.45);
