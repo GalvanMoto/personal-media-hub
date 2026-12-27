@@ -782,10 +782,13 @@ class _EditorState extends ConsumerState<_Editor> {
           },
           Padding(
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs),
-            // Scrolls sideways where not all fit.
+            // All tools are in sight on a phone. Scrolls sideways only with very large text.
             child: LayoutBuilder(
               builder: (context, box) {
-                final each = math.max(64.0, box.maxWidth / _Tool.values.length);
+                final each = math.max(
+                  MediaQuery.textScalerOf(context).scale(44),
+                  box.maxWidth / _Tool.values.length,
+                );
                 return SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(

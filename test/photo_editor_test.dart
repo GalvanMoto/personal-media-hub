@@ -211,6 +211,14 @@ void main() {
   PhotoEdit shown(WidgetTester tester) =>
       (tester.widget<CustomPaint>(preview()).painter! as EditedPhotoPainter).edit;
 
+  testWidgets('every tool is in sight on a phone', (tester) async {
+    await open(tester);
+    for (final tool in ['Filters', 'Adjust', 'Crop', 'Colors', 'Effects', 'Blur', 'Text', 'Draw']) {
+      final place = tester.getRect(find.text(tool));
+      expect(place.left >= 0 && place.right <= 411, isTrue, reason: '$tool at $place');
+    }
+  });
+
   testWidgets('one colour, straightening and a frame are saved', (tester) async {
     await open(tester);
     await tapOn(tester, find.text('Colors'));
