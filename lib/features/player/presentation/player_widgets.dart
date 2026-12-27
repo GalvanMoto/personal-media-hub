@@ -53,8 +53,7 @@ class _SeekBarState extends State<SeekBar> {
     final surfaces = context.surfaces;
     final color = widget.color ?? surfaces.accent;
     final total = widget.duration?.inMilliseconds.toDouble() ?? 0;
-    final value =
-        (_dragged ?? widget.position.inMilliseconds.toDouble()).clamp(0.0, math.max(total, 0.0));
+    final value = (_dragged ?? widget.position.inMilliseconds.toDouble()).clamp(0.0, total);
     final style = Theme.of(context).textTheme.labelMedium!.copyWith(
       color: widget.textColor ?? surfaces.textSecondary,
       fontFeatures: const [FontFeature.tabularFigures()],
