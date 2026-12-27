@@ -331,6 +331,10 @@ class MediaSyncController extends Notifier<MediaSyncState> {
   Future<void> _eventQueue = Future<void>.value();
   bool _cancelRequested = false;
   bool _batchFailed = false;
+
+  /// Something changed during a scan that had perhaps already passed it, such as music
+  /// being allowed while the videos were read. One more scan follows this one.
+  bool _scanAgain = false;
   Map<MediaType, int?> _requestedGens = const <MediaType, int?>{};
   Map<String, int>? _mediaAccess;
 
@@ -393,7 +397,11 @@ class MediaSyncController extends Notifier<MediaSyncState> {
   Future<void> startIncrementalScan() => _triggerScan(incremental: true);
 
   Future<void> _triggerScan({required bool incremental}) async {
-    if (state.isScanning) return;
+    if (state.isScanning) {
+      _scanAgain = true;
+      return;
+    }
+    _scanAgain = false;
     final prefs = ref.read(appPreferencesProvider).asData?.value ?? const AppPreferences();
     final platform = ref.read(systemPlatformServiceProvider);
     _cancelRequested = false;
@@ -465,6 +473,7 @@ class MediaSyncController extends Notifier<MediaSyncState> {
           final msg = (event['message'] as String?) ?? 'MediaStore scan error';
           logger.warn('Scan error: $msg');
           state = state.copyWith(isScanning: false, phaseLabel: '', lastError: msg);
+          if (_scanAgain && !_cancelRequested) await startIncrementalScan();
       }
     } catch (e, st) {
       logger.error('Failed to process scan event', e, st);
@@ -533,9 +542,10 @@ class MediaSyncController extends Notifier<MediaSyncState> {
     if (!ref.mounted) return;
     state = state.copyWith(isScanning: false, phaseLabel: 'Up to date', clearError: true);
 
-    // Only follow up on types that were scanned incrementally, so this cannot loop.
+    // Only follow up on types that were scanned incrementally, or when asked to during
+    // the scan, so this cannot loop.
     final skippedByWatermark = unindexed.any((t) => (_requestedGens[t] ?? 0) > 0);
-    if (skippedByWatermark && !_cancelRequested) await startIncrementalScan();
+    if ((skippedByWatermark || _scanAgain) && !_cancelRequested) await startIncrementalScan();
   }
 }
 

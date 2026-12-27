@@ -220,6 +220,24 @@ void main() {
     expect(platform.scans, hasLength(1));
   });
 
+  test('access allowed while a scan is running starts one more scan after it', () async {
+    platform.videoStatus = PermissionStatusDto.limitedAccess;
+    await container.read(permissionsProvider.notifier).refresh();
+    await controller().startIncrementalScan(); // Android has not answered yet.
+
+    platform.videoStatus = PermissionStatusDto.granted;
+    await container.read(permissionsProvider.notifier).refresh();
+    await pumpEventQueue();
+    expect(platform.scans, hasLength(1), reason: 'two scans must not overlap');
+
+    platform
+      ..onStart = ((_) => platform.emit(_completed([], maxVideoGen: 10)))
+      ..emit(_completed([], maxVideoGen: 10));
+    await pumpEventQueue(times: 200);
+    await waitForIdle();
+    expect(platform.scans, hasLength(2), reason: 'exactly one more, not a loop');
+  });
+
   test('cancelling with batches still being saved stays cancelled and allows a new scan',
       () async {
     await controller().startFullScan();

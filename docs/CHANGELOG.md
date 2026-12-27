@@ -31,6 +31,7 @@ All notable changes are recorded here (Keep a Changelog format).
 - Videos and photos are listed by file name. OPPO's camera stores the title "Oplus_0" in its recordings, so most videos had the same name.
 - A video whose default thumbnail is black now gets a later frame.
 - "Pick songs" in an empty playlist, and the new "Add songs" in a playlist's menu, open the song list ready for picking and add straight to that playlist.
+- Music allowed while the first scan was already running is no longer missed. A change during a scan now starts one more scan after it.
 
 ### Library scan fixes (2026-12-27)
 - A batch that fails to save no longer marks the scan as complete; the next scan retries those files.
