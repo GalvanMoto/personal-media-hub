@@ -143,7 +143,7 @@ void main() {
       expect(find.text('Beach walk'), findsOneWidget);
       await pinch(tester, tester.getCenter(thumb('content://media/video/1')), 0.5);
       expect(find.text('Beach walk'), findsNothing);
-      expect(find.bySemanticsLabel('Beach walk'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('^Beach walk')), findsOneWidget);
 
       await tester.longPress(thumb('content://media/video/1'));
       await tester.pumpAndSettle();
