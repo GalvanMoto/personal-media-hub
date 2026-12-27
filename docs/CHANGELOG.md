@@ -9,6 +9,7 @@ All notable changes are recorded here (Keep a Changelog format).
 - Pictures and videos stored on their side are now measured the way they are shown. The next scan reads all files once more for this.
 - Faster: a scan saves files in batches of 250 instead of asking the database about each one, the next page of a gallery loads four screens ahead, pictures just outside the screen are prepared, and tiles that fly past in a fast scroll are not loaded.
 - "Play on" in both players sends the sound to several devices at once: the phone, wired or USB headphones, and one Bluetooth device. Copies are kept in step with the main device by measuring what is heard; Bluetooth devices that report their delay wrongly can still be slightly off. Android gives apps one classic Bluetooth device at a time, so for two Bluetooth headphones the sheet opens Android's own audio sharing, which needs LE Audio.
+- `tool/build_phone_apk.sh` builds and signs the release APK on this Mac; add `--install` to put it on a connected phone. It needs Flutter 3.50.4 in `~/development/flutter` and the Android SDK from Homebrew. Every build uses the Mac's own debug key, so it installs over the last one and keeps the library.
 - GitHub also builds an unsigned release APK, which runs much faster than the debug one.
 
 ### Gallery (2026-12-27)

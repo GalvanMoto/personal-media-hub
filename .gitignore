@@ -22,7 +22,8 @@ android/local.properties
 android/captures/
 android/gradlew
 android/gradlew.bat
-android/gradle/wrapper/gradle-wrapper.jar
+android/gradle/wrapper/
+android/app/src/main/java/
 *.apk
 *.aab
 *.ap_
