@@ -39,7 +39,9 @@ class MediaCard extends StatelessWidget {
           selected: selected ? surfaces.accent : null,
         ),
         child: Material(
-          color: selected ? surfaces.accentContainer : surfaces.surfaceElevated,
+          color: selected
+              ? Color.alphaBlend(surfaces.selectedTint, surfaces.surfaceElevated)
+              : surfaces.surfaceElevated,
           borderRadius: borderRadius,
           clipBehavior: Clip.antiAlias,
           child: interactive

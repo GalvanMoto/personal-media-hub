@@ -32,6 +32,7 @@ All notable changes are recorded here (Keep a Changelog format).
 - A video whose default thumbnail is black now gets a later frame.
 - "Pick songs" in an empty playlist, and the new "Add songs" in a playlist's menu, open the song list ready for picking and add straight to that playlist.
 - Music allowed while the first scan was already running is no longer missed. A change during a scan now starts one more scan after it.
+- Selected rows use a light tint of the accent. With some wallpapers they turned a dark red that looked like an error.
 
 ### Library scan fixes (2026-12-27)
 - A batch that fails to save no longer marks the scan as complete; the next scan retries those files.

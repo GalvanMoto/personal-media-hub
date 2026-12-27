@@ -136,6 +136,10 @@ class AppSurfacePalette extends ThemeExtension<AppSurfacePalette> {
   final Color textTertiary;
   final Color textDisabled;
   final Color accent;
+
+  /// Behind selected rows and cards. A light wash of the accent, because the phone's own
+  /// container colours can be strong enough to look like an error.
+  Color get selectedTint => accent.withValues(alpha: 0.16);
   final Color onAccent;
   final Color accentContainer;
   final Color secondary;

@@ -113,7 +113,7 @@ class AppRow extends StatelessWidget {
     return Semantics(
       selected: selected ? true : null,
       child: Material(
-        color: selected ? surfaces.accentContainer : Colors.transparent,
+        color: selected ? surfaces.selectedTint : Colors.transparent,
         borderRadius: rounded ? AppSpacing.borderRadiusMd : null,
         child: InkWell(
           borderRadius: rounded ? AppSpacing.borderRadiusMd : null,
