@@ -4,6 +4,15 @@ All notable changes are recorded here (Keep a Changelog format).
 
 ## [Unreleased]
 
+### Player (2026-12-27)
+- Videos and music play inside the app instead of opening another one. "Open in another app" stays in both players.
+- Sound the phone has no decoder for (Dolby Digital, Dolby Digital Plus, TrueHD, DTS) is decoded with FFmpeg. Picture and all other sound use the phone's own decoders.
+- Video: double-tap a side to skip 10 seconds, timeline, sound and subtitle tracks, speed, fit or fill, rotate. It turns to suit the video, and pauses when the app leaves the screen.
+- A video continues where it was left, with a button to start over. So does audio longer than 20 minutes. Finished files start from the beginning.
+- Music: playing a song lines up the rest of its list. It carries on in the background with lock-screen and headset controls, a mini player above the navigation (swipe it away to stop), and a full player with shuffle, repeat, favorites and the queue.
+- Files that cannot be played say why.
+- The bottom bar and the narrow side bar show icons only. Screen readers still announce the names.
+
 ### Redesign for ColorOS 17 (2026-12-27)
 - New look: floating frosted navigation, solid cards with a soft contour edge, rounder corners, large titles that shrink while scrolling, press feedback with a little rebound, the phone's own system font.
 - "Match phone" is the new default theme: black at night, light by day, with the accent taken from the wallpaper (Android 12+).

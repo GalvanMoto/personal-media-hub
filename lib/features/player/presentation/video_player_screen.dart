@@ -162,7 +162,6 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
                     onDoubleTap: () => _doubleTap(constraints.maxWidth),
                   ),
                 ),
-                if (s.subtitle.isNotEmpty) _subtitles(s.subtitle, raised: controls),
                 IgnorePointer(
                   ignoring: !controls,
                   child: AnimatedOpacity(
@@ -174,6 +173,8 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
                     ),
                   ),
                 ),
+                // Above the controls, whose shade would dim the text.
+                if (s.subtitle.isNotEmpty) _subtitles(s.subtitle, raised: controls),
                 if (s.buffering && problem == null)
                   const IgnorePointer(
                     child: Center(
@@ -214,7 +215,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
         child: SafeArea(
           child: AnimatedPadding(
             duration: AppMotion.effective(context, AppMotion.fast),
-            padding: EdgeInsets.fromLTRB(AppSpacing.xl, 0, AppSpacing.xl, raised ? 124 : 20),
+            padding: EdgeInsets.fromLTRB(AppSpacing.xl, 0, AppSpacing.xl, raised ? 104 : 20),
             child: Align(
               alignment: Alignment.bottomCenter,
               child: Text(
@@ -346,6 +347,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
               if (problem == null)
                 Row(
                   children: [
+                    const SizedBox(width: AppSpacing.md),
                     Expanded(
                       child: SeekBar(
                         position: s.position,
@@ -357,6 +359,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
                         onSeek: (to) => unawaited(_player.seekTo(to)),
                       ),
                     ),
+                    const SizedBox(width: AppSpacing.xs),
                     _button(
                       _fill ? Icons.fit_screen_outlined : Icons.crop_free_rounded,
                       _fill ? 'Fit whole picture' : 'Fill the screen',

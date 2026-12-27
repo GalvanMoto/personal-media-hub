@@ -8,6 +8,7 @@
 
 ## 1. Engine Support Legend
 
+- **Current build:** Media3 `1.11.1` + `MediaCodec` + `nextlib-media3ext` `1.11.1-0.19.0` for sound. No `dav1d` yet, no LibVLC, one build without flavors.
 - **M3 (`standard`)**: AndroidX Media3 (`1.11.x`) + `MediaCodec` + `media3-decoder-av1` (`dav1d`).
 - **M3 + FFmpeg (`extended` option)**: Media3 + `nextlib-media3ext` (GPL-3.0, **personal non-distributed sideload only** unless app is open-sourced & patents addressed).
 - **VLC (`extended` flavor)**: `libvlc-android` (`3.6.x`, LGPL-2.1+ dynamic link).

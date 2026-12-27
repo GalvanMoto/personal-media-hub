@@ -9,6 +9,8 @@ Every constraint below is a real hardware, OS, DRM, licensing, or API boundary â
 - **No physical device attached yet:** All features remain `Not Started` / unverified on hardware until USB or wireless ADB connects a phone.
 
 ## 2. Video Codecs, HDR & Audio
+- **Player (2026-12-27):** Subtitles stored as pictures (PGS, VobSub) are listed but cannot be shown, and separate subtitle files are not loaded. Starting a video ends the music queue. HDR has not been checked on a device.
+- **Personal build only:** The APK contains `nextlib-media3ext` (GPL-3.0) and decoders for patented formats. Do not give it to others without meeting the GPL and checking the patents.
 - **No universal Dolby / DTS compatibility:** Many Android phones lack vendor Dolby (AC3/E-AC3/Atmos/TrueHD/Dolby Vision) and DTS/DTS-HD hardware decoders. Software fallback introduces patent-licensing issues and cannot replicate licensed Dolby Vision display processing.
 - **Dolby Vision Profile 5 on SDR/non-DV screens:** Without a licensed Dolby Vision decoder or specialized tone-mapper, Profile 5 displays incorrect green/purple colors. The app will detect and warn rather than silently playing corrupted video.
 - **HDR via `SurfaceTexture`:** Flutter's `Texture` widget breaks HDR10/HDR10+/Dolby Vision metadata. Video playback must use a native `SurfaceView`.
@@ -17,7 +19,7 @@ Every constraint below is a real hardware, OS, DRM, licensing, or API boundary â
 - **ASS/SSA complex subtitles:** Stock Media3 handles basic cues only; full karaoke, positioning, vector drawings, and embedded fonts require `libass` (`libass-android` or LibVLC in `extended` flavor).
 - **Audio Equalizer / Bass Boost / Virtualizer:** Many OEMs disable or ignore `android.media.audiofx` effects on Bluetooth, USB-DAC, or direct compressed offload/passthrough audio paths.
 - **4K AV1 software decoding:** On devices lacking AV1 hardware decode, `dav1d` software decode handles 1080p well but 4K/10-bit may drop frames and heat/drain battery quickly.
-- **GPL & patent licensing:** `nextlib-media3ext` (FFmpeg audio) is GPL-3.0; proprietary audio/video patents apply to redistribution. Never bundled in the clean `standard` flavor.
+- **GPL & patent licensing:** `nextlib-media3ext` (FFmpeg audio) is GPL-3.0; proprietary audio/video patents apply to redistribution. The two-flavor split is not built, so every build contains it.
 
 ## 3. Image Optimization
 - **Lossy formats (JPEG, lossy WebP, HEIC):** True zero-quality-loss byte reduction is mathematically limited to lossless entropy re-coding (e.g., `jpegtran` Huffman) or metadata stripping. Whenever lossy compression is considered, the app discloses that pixel quality changes cannot be zero-loss guaranteed.

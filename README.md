@@ -2,7 +2,7 @@
 
 Android-only personal media hub built with **Flutter (Dart)** and **native Android (Kotlin)** for local video/audio/photo playback, lossless image optimization, Google Drive image backup, private-by-default YouTube uploads, casting (Google Cast & DLNA/UPnP), Android Sharesheet sharing, and built-in file management.
 
-> **Current Stage:** Phase 2 — Production UI, Real Data & Android System Integration (Code complete — pending CI debug APK & physical validation on OPPO `CPH2651`; Media3 playback engine NOT started yet).
+> **Current Stage:** Phase 2 — Production UI, Real Data & Android System Integration (Code complete — pending CI debug APK & physical validation on OPPO `CPH2651`; in-app Media3 player for videos and music added).
 > **Target Device:** Physical **OPPO `CPH2651`** (`8XPBAEZ5AQSSHAUC`, Android 17 / API 37, ColorOS `V17.0.0`).
 > **Android Target:** `minSdk 26` (Android 8.0) · `targetSdk 36` / `compileSdk 36` (Android 16) · **Android ONLY (no iOS, no emulator required).**
 
@@ -49,7 +49,7 @@ Android-only personal media hub built with **Flutter (Dart)** and **native Andro
 │       ├── permissions/           # Real Kotlin library: PermissionManager (API 26–37, API 34+ partial)
 │       ├── notifications/         # Real Kotlin library: AppNotificationManager (scan/upload/playback channels)
 │       ├── storage/               # Real Kotlin library: MediaStoreIndexer, ContentObserver, Thumbnails, EXIF, SAF
-│       ├── media/                 # PlaybackEngine contract (Media3 primary; LibVLC later — not started)
+│       ├── media/                 # Media3 player: playback service, FFmpeg sound decoding
 │       ├── casting/               # CastControllerContract
 │       ├── background/            # BackgroundTaskContract
 │       └── sharing/               # SharingContract
@@ -88,4 +88,4 @@ See [docs/CI_CD.md](docs/CI_CD.md) for wireless debugging, uninstall, memory pro
 - **Centralized Android `PermissionManager`:** API 26–37 granular permissions, API 34+ `READ_MEDIA_VISUAL_USER_SELECTED` partial visual access, contextual requests, revocation detection, automatic refresh on resume, and dedicated `PermissionsScreen`.
 - **Real `MediaStore` Library & Live Sync:** batched 100-row indexing (Videos, Audio, Images), cancellation, `GENERATION_MODIFIED` incremental cursors, debounced `ContentObserver` (no polling), Drift SQLite `schemaVersion = 2` persistence with tombstone reconciliation, disk-cached native thumbnails, and real `AppNotificationManager` progress notifications.
 - **Complete Real-Data Screens:** `HomeScreen` (real counts, recently added thumbnails, live `StatFs` storage, network/cloud/cast status), `VideosScreen`, `MusicScreen` (songs/albums/artists/genres/playlists/favorites), `PhotosScreen` + `PhotoViewerScreen` (zoom/pan + live `ExifInterface`), `BrowseScreen` (SAF trees, create folder, copy, move, rename, delete, share, open with, MediaStore folder include/exclude), `GlobalSearchScreen` (debounced SQL search), `StorageSettingsScreen` (device vs indexed vs DB vs thumb cache vs temp), `DuplicatesScreen`, `ColorOsGuidanceScreen`, `CloudSettingsScreen` (`BuildConfig.GOOGLE_OAUTH_CLIENT_ID`), and `DeviceDiagnosticsScreen`.
-- **Not Started Yet (honestly deferred):** Native Media3 playback engine, LibVLC, Google Drive/YouTube OAuth & uploads (gated on missing `GOOGLE_OAUTH_CLIENT_ID`), Google Cast / DLNA.
+- **Not Started Yet (honestly deferred):** LibVLC, Google Drive/YouTube OAuth & uploads (gated on missing `GOOGLE_OAUTH_CLIENT_ID`), Google Cast / DLNA.

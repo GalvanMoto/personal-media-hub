@@ -7,7 +7,7 @@ android/
 ├── app/                 # Thin FlutterActivity shell + Pigeon registration + Manifest
 └── native/
     ├── device/          # IMPLEMENTED (Phase 1): Real hardware/ColorOS/HDR/codec/storage diagnostics
-    ├── media/           # CONTRACT ONLY: PlaybackEngine interface (Media3 primary; LibVLC deferred)
+    ├── media/           # Media3 player: PlaybackService, PlaybackClient, FFmpeg sound decoding
     ├── storage/         # CONTRACT ONLY: MediaStore incremental scan & SAF contracts
     ├── casting/         # CONTRACT ONLY: Cast / DLNA / LAN HTTP server contracts
     ├── background/      # CONTRACT ONLY: MediaLibraryService & resumable upload worker contracts

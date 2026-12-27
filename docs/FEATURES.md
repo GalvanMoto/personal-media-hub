@@ -7,7 +7,7 @@ Allowed statuses:
 - `Device Verified`
 - `Blocked`
 
-> **Zero Mock Data Policy:** All preview/mock layers (`lib/core/preview/`) and fake player widgets (`MiniPlayer`, `QueueBottomSheet`) were permanently removed in Phase 2 (Real Data & System Integration). Every value displayed originates from real Android APIs, Drift SQLite, `MediaStore`, `StatFs`, `ConnectivityManager`, or `BuildConfig`. Features remain `Implemented` (never `Device Verified`) until validated directly on physical hardware (`OPPO CPH2651`, `8XPBAEZ5AQSSHAUC`).
+> **Zero Mock Data Policy:** All preview/mock layers (`lib/core/preview/`) and fake player widgets (`MiniPlayer`, `QueueBottomSheet`) were permanently removed in Phase 2 (Real Data & System Integration); the `MiniPlayer` there now is a real one. Every value displayed originates from real Android APIs, Drift SQLite, `MediaStore`, `StatFs`, `ConnectivityManager`, or `BuildConfig`. Features remain `Implemented` (never `Device Verified`) until validated directly on physical hardware (`OPPO CPH2651`, `8XPBAEZ5AQSSHAUC`).
 
 ---
 
@@ -37,22 +37,24 @@ Allowed statuses:
 | Recently Added horizontal carousel (real MediaStore thumbnails + Open With) | Implemented | Ordered by `date_added_ms DESC` |
 | Live Network, Cloud (`BuildConfig`) & Casting status tiles | Implemented | Honest `Not configured` / `Unavailable` states |
 | Real Device Storage (`StatFs`) vs Indexed Media Size separation | Implemented | Clearly distinguishes OS partition vs indexed media |
-| Continue Watching / Recently Played | Not Started | Not shown until the native Media3 playback engine exists |
+| Continue Watching / Recently Played | Not Started | Positions are saved and videos resume, but Home has no list of them |
 
 ## B. Video Library & Player
 
 | Feature | Status | Notes |
 | :--- | :--- | :--- |
-| Real Video Library (MediaStore, grid/list, pagination, sort, search, folders, favorites) | Implemented | Multi-select Share & `MediaStore.createDeleteRequest` delete; Open With system player |
-| Native Media3 playback engine (`SurfaceView`, PiP, gestures, subtitles, HDR, decoders) | Not Started | Intentionally deferred until real library & permissions stabilize |
+| Real Video Library (MediaStore, grid/list, pagination, sort, search, folders, favorites) | Implemented | Multi-select Share & `MediaStore.createDeleteRequest` delete |
+| In-app video player (Media3, `SurfaceView`, tracks, text subtitles, speed, fit/fill, resume) | Implemented | FFmpeg sound decoding for Dolby and DTS |
+| Picture-in-picture, brightness/volume gestures, external subtitle files, subtitle and sound delay | Not Started | |
 | LibVLC secondary playback engine | Not Started | Planned behind playback abstraction |
 
 ## C. Audio Library & Player
 
 | Feature | Status | Notes |
 | :--- | :--- | :--- |
-| Real Audio Library (Songs, Albums, Artists, Genres, Playlists, Favorites) | Implemented | Real MediaStore tags & artwork; exact album/artist/genre filters; playlists can be filled, renamed, emptied and deleted; Open With & Share |
-| Native Media3 `MediaLibraryService` background audio playback, equalizer, queue, lyrics | Not Started | Intentionally deferred until playback engine phase |
+| Real Audio Library (Songs, Albums, Artists, Genres, Playlists, Favorites) | Implemented | Real MediaStore tags & artwork; exact album/artist/genre filters; playlists can be filled, renamed, emptied and deleted; Share |
+| Background music, queue, shuffle, repeat, mini player, lock-screen controls | Implemented | `MediaSessionService` |
+| Equalizer, lyrics, crossfade, sleep timer, Android Auto | Not Started | |
 
 ## D. Photo Gallery & Manager
 

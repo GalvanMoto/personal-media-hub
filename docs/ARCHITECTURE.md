@@ -41,7 +41,7 @@ flowchart TB
 
 ### Architectural Rules
 - **Repository Pattern & Dependency Injection:** UI widgets never touch SQLite, Dio, or Pigeon directly. Concrete repositories (`DriftSettingsRepository`, `PigeonDeviceDiagnosticsService`) sit behind Dart `abstract interface class` contracts wired via Riverpod DI providers in `lib/core/di/providers.dart` (easy to fake/mock in unit tests).
-- **Phase 1 Engine Decision — Media3 Only Initially:** AndroidX Media3 (`ExoPlayer`) is the **single initial playback implementation** scheduled for Phase 3. A clean Kotlin `PlaybackEngine` contract lives in `android/native/media/` so LibVLC can be added later **only after** real-device compatibility testing justifies the APK size and maintenance cost. We deliberately do NOT implement two playback engines simultaneously.
+- **Phase 1 Engine Decision — Media3 Only Initially:** AndroidX Media3 (`ExoPlayer`) is the **single initial playback implementation** in `android/native/media/`. LibVLC can be added later **only after** real-device compatibility testing justifies the APK size and maintenance cost. We deliberately do NOT implement two playback engines simultaneously.
 - **`MainActivity` stays thin:** only hosts `FlutterActivity`, and registers modular Pigeon handlers. It was a `FlutterFragmentActivity` for the planned Cast `MediaRouteButton`, but that class reports only a finished back gesture, so pages could not follow the finger. The Cast picker dialog needs a `FragmentActivity`: when casting is built, show it from a small activity of its own.
 - **No all-in-one plugin spaghetti:** Flutter handles UI, navigation, state, Drift DB, and lightweight REST metadata; Kotlin modules under `android/native/{media,storage,casting,background,device,sharing}` handle **diagnostics, media decoding, audio/video services, HDR surfaces, casting, LAN HTTP serving, file I/O, SAF, Keystore crypto, and Android Sharesheet**.
 - **Java-keyword safety:** Directory uses `android/native/device/`, while the Kotlin package uses `dev.personal.mediahub.device` (avoiding Java hard keyword `native` in package names).
@@ -104,8 +104,17 @@ Define a clean Kotlin interface `MediaPlaybackEngine` with concrete implementati
    - If user pinned an engine override (`Auto` / `Media3` / `LibVLC`), honor it.
    - On `DecoderException` / unsupported track error in `Auto`, offer seamless one-tap fallback to the secondary engine with exact resume position and clear user notice.
 
+### What is built (2026-12-27)
+- `android/native/media`: `PlaybackService` (a `MediaSessionService`) owns one ExoPlayer for both videos and music, so starting either stops the other. `PlaybackClient` is a `MediaController` that drives it from the activity and reports state every 500 ms while playing.
+- Only this app may choose what plays. Other apps can still use play, pause and skip through the media session.
+- Bridge: `PlaybackHostApi` in `pigeons/system_api.dart` for commands, event channel `dev.personal.mediahub/playback_events` for state. The names in the table above are the original plan.
+- Picture: a `SurfaceView` through hybrid composition (`initExpensiveAndroidView`), which keeps it out of a texture.
+- Decoders: `PlaybackRenderersFactory` adds nextlib's FFmpeg audio renderer after the phone's own, so it is used only for sound the phone cannot decode. nextlib and Media3 versions must match exactly.
+- Dart: `lib/features/player`. `PlayerController` holds the state and saves positions to `playback_progress`.
+- There is one build, not the two flavors described above. Because it contains GPL-3.0 code it is for personal use only.
+
 ### Audio Engine
-All music playback uses **Media3 `ExoPlayer` inside a `MediaLibraryService`** (foreground service `mediaPlayback`) — providing:
+The plan for music is **Media3 `ExoPlayer` inside a `MediaLibraryService`** (foreground service `mediaPlayback`) — providing:
 - Gapless playback (native `ConcatenatingMediaSource` / playlist timeline).
 - Background playback, lock-screen controls, Bluetooth AVRCP/media buttons, headphone unplug (`ACTION_AUDIO_BECOMING_NOISY`).
 - Optional **crossfade** via dual-player crossfade coordinator (feature-flagged with volume ramp — cleanly handles seek/skip cancellation).

@@ -76,6 +76,8 @@ class _SeekBarState extends State<SeekBar> {
             thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
             overlayShape: const RoundSliderOverlayShape(overlayRadius: 18),
             trackShape: const RoundedRectSliderTrackShape(),
+            // Lines the track up with the text around it.
+            padding: const EdgeInsets.symmetric(vertical: 13),
           ),
           child: Slider(
             value: value,
@@ -92,15 +94,12 @@ class _SeekBarState extends State<SeekBar> {
                   },
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(time(value), style: style),
-              Text(total <= 0 ? '--:--' : time(total), style: style),
-            ],
-          ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(time(value), style: style),
+            Text(total <= 0 ? '--:--' : time(total), style: style),
+          ],
         ),
       ],
     );

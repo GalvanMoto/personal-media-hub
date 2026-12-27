@@ -65,6 +65,9 @@ android {
         jniLibs {
             // Required for modern 16 KB page-size alignment on Android 15+ devices.
             useLegacyPackaging = false
+            // Both workflows build Flutter for arm64 only, so other processors' libraries
+            // (mostly the sound decoders) could never be used.
+            excludes += setOf("lib/armeabi-v7a/**", "lib/x86/**", "lib/x86_64/**")
         }
     }
 }
